@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { ContentEditableAdapter } from "../src/adapters/chrome/content-script/suggestions/ContentEditableAdapter";
 import { HostEditorAdapterResolver } from "../src/adapters/chrome/content-script/suggestions/HostEditorAdapterResolver";
 import { createEditor, setCaret, setCaretAtTextOffset } from "./codeContextTestUtils";
@@ -105,6 +105,8 @@ function createHostModelEditable(text: string, cursor: number, controllerAncesto
 }
 
 describe("SuggestionTextEditService", () => {
+  afterEach(() => enableHostEditorBridge(false));
+
   test("accepts suggestion and replaces current token in input", () => {
     const service = createTextEditService();
 
@@ -146,6 +148,7 @@ describe("SuggestionTextEditService", () => {
     const service = createTextEditService();
     const editable = createEditor("<p><strong>fun</strong></p>");
     editable.className = "ProseMirror";
+    Object.assign(editable, { pmViewDesc: {} });
     setCaretAtTextOffset(editable, 3);
     const original = editable.innerHTML;
     let events = 0;
@@ -161,6 +164,88 @@ describe("SuggestionTextEditService", () => {
     expect(editable.innerHTML).toBe(original);
     expect(events).toBe(0);
     expect(window.getSelection()?.anchorOffset).toBe(3);
+  });
+
+  test("accepts suggestions on a .ProseMirror editor without pmViewDesc via beforeinput and execCommand", async () => {
+    enableHostEditorBridge();
+    const service = createTextEditService();
+    const createClaudeLikeEditor = (html: string) => {
+      const editable = createEditor(html);
+      editable.setAttribute("data-cds", "Editor");
+      editable.setAttribute("data-testid", "code-prompt-input");
+      editable.className = "tiptap ProseMirror";
+      Object.assign(editable, {
+        editor: {
+          view: {
+            dom: editable,
+            composing: false,
+            editable: true,
+            isDestroyed: false,
+            hasFocus: () => document.activeElement === editable,
+            focus: () => editable.focus(),
+          },
+        },
+      });
+      return editable;
+    };
+
+    // 1. Synchronous beforeinput insertReplacementText handler calling preventDefault().
+    const syncEditable = createClaudeLikeEditor("<p>fun</p>");
+    syncEditable.focus();
+    setCaretAtTextOffset(syncEditable, 3);
+    syncEditable.addEventListener("beforeinput", (event) => {
+      const inputEvent = event as InputEvent;
+      if (inputEvent.inputType !== "insertReplacementText") return;
+      inputEvent.preventDefault();
+      syncEditable.querySelector("p")!.textContent = inputEvent.data ?? "";
+      setCaretAtTextOffset(syncEditable, (inputEvent.data ?? "").length);
+    });
+    const syncEntry = createSuggestionEntry({
+      elem: syncEditable,
+      latestMentionText: "fun",
+      latestMentionStart: -1,
+    });
+    expect(service.acceptSuggestion(syncEntry, "function ")).not.toBeNull();
+    expect(syncEditable.textContent).toBe("function\u00A0");
+
+    // 2. Async beforeinput handler (including empty-trigger next-word suggestion after a space).
+    const asyncEditable = createClaudeLikeEditor("<p>hello </p>");
+    asyncEditable.focus();
+    setCaretAtTextOffset(asyncEditable, 6);
+    asyncEditable.addEventListener("beforeinput", (event) => {
+      const inputEvent = event as InputEvent;
+      if (inputEvent.inputType !== "insertReplacementText") return;
+      inputEvent.preventDefault();
+      const inserted = inputEvent.data ?? "";
+      queueMicrotask(() => {
+        asyncEditable.querySelector("p")!.textContent = `hello ${inserted}`;
+        setCaretAtTextOffset(asyncEditable, 6 + inserted.length);
+      });
+    });
+    const asyncEntry = createSuggestionEntry({
+      elem: asyncEditable,
+      latestMentionText: "",
+      latestMentionStart: -1,
+    });
+    expect(service.acceptSuggestion(asyncEntry, "there ")).toMatchObject({
+      triggerText: "",
+      insertedText: "there\u00A0",
+      unverified: true,
+    });
+    await Promise.resolve();
+    expect(asyncEditable.textContent).toBe("hello there\u00A0");
+
+    // 3. Fallback to execCommand("insertText") when beforeinput is not cancelled.
+    const fallbackEditable = createClaudeLikeEditor("<p>fun</p>");
+    fallbackEditable.focus();
+    setCaretAtTextOffset(fallbackEditable, 3);
+    const fallbackEntry = createSuggestionEntry({
+      elem: fallbackEditable,
+      latestMentionText: "fun",
+      latestMentionStart: -1,
+    });
+    expect(service.acceptSuggestion(fallbackEntry, "function ")).not.toBeNull();
+    expect(fallbackEditable.textContent).toBe("function\u00A0");
   });
 
   test("dispatches one input event for input/textarea replacement paths", () => {
@@ -1041,6 +1126,7 @@ describe("SuggestionTextEditService", () => {
     (available) => {
       const editable = createEditor("<p><strong>cat</strong></p>");
       editable.className = "ProseMirror";
+      Object.assign(editable, { pmViewDesc: {} });
       setCaretAtTextOffset(editable, 3);
       const block = editable.querySelector("p")!;
       const service = createTextEditService({

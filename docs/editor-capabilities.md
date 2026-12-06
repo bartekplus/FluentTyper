@@ -91,8 +91,9 @@ Review-only finding cards offer Copy. Clipboard writes require a trusted click a
 
 A typing-path fingerprint is on the field itself. It is one of `.ProseMirror`, `[data-slate-editor]`, `[data-lexical-editor]`, `.ck-editor__editable`, `trix-editor`, `.public-DraftEditor-content`, `.mce-content-body`, `.cke_editable`, `.fr-element` and `.note-editable`, or a Gutenberg field, or a Notion block leaf.
 The other fingerprints of `MODEL_EDITOR_SELECTOR` have no typing path, for example `.DraftEditor-root` or `[data-contents]` on the field. A field that is only inside a fingerprint, and has no typing-path fingerprint itself, also has no typing path.
-A typing-path fingerprint without its editor never gets a generic DOM write. `ContentEditableAdapter.ts` refuses ProseMirror, Slate and Gutenberg before it sends an event.
+A typing-path fingerprint without its editor never gets a generic DOM write. `ContentEditableAdapter.ts` refuses identified ProseMirror, Slate and Gutenberg before it sends an event.
 It refuses the other model fingerprints when no handler takes the synthetic `beforeinput` event. It refuses the DOM-model editors when the bridge finds no host undo integration.
+`.ProseMirror` restricts generic writes only when the MAIN-world bridge identifies a ProseMirror editor (`pmViewDesc` or an `EditorView` with `state` and `dispatch`), or when the bridge is off. A `.ProseMirror` class without ProseMirror (such as `claude.ai`'s custom editor) keeps the generic `contenteditable` path.
 RoosterJS has no fingerprint of its own: `[contenteditable="true"][data-ms-editor="true"]` is only a candidate, because other pages and Microsoft Editor can use the attribute. The MAIN-world bridge identifies a Rooster editor through the developer tools list or through the marks that Rooster's DOM index puts on the text nodes that it rendered. A candidate without this evidence keeps the generic path. Without the bridge, FluentTyper cannot identify RoosterJS.
 
 No field in the record proves that a write will succeed. `displaySuggestions` and `reviewApply` permit only an attempt.

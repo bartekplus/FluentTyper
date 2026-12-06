@@ -1959,6 +1959,146 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
     suiteTimeout(30000, 50000),
   );
 
+  test(
+    "Class-only .ProseMirror editor without pmViewDesc accepts suggestions by Tab and click",
+    async () => {
+      const selector = '[data-cds="Editor"][data-testid="code-prompt-input"]';
+      await setSettings(worker, {
+        [KEY_LANGUAGE]: "en_US",
+        [KEY_ENABLED_LANGUAGES]: SUPPORTED_PREDICTION_LANGUAGE_KEYS,
+        [KEY_MIN_WORD_LENGTH_TO_PREDICT]: 1,
+        [KEY_INLINE_SUGGESTION]: false,
+        [KEY_AUTOCOMPLETE_ON_TAB]: true,
+      });
+      await setGrammarRules(worker, []);
+      await notifyConfigChange(browser, worker);
+      await gotoTestPage(page);
+      await page.evaluate(() => {
+        const el = document.createElement("div");
+        el.setAttribute("contenteditable", "true");
+        el.setAttribute("data-cds", "Editor");
+        el.setAttribute("data-testid", "code-prompt-input");
+        el.className = "tiptap ProseMirror";
+        Object.assign(el.style, {
+          position: "fixed",
+          top: "40px",
+          left: "40px",
+          width: "400px",
+          minHeight: "48px",
+          padding: "8px",
+          background: "#fff",
+          zIndex: "10",
+        });
+        const p = document.createElement("p");
+        p.appendChild(document.createElement("br"));
+        el.appendChild(p);
+        Object.assign(el, {
+          editor: {
+            view: {
+              dom: el,
+              composing: false,
+              editable: true,
+              isDestroyed: false,
+              hasFocus: () => document.activeElement === el,
+              focus: () => el.focus(),
+            },
+          },
+          __ftBeforeInputHandled: 0,
+        });
+        el.addEventListener("beforeinput", (event) => {
+          const inputEvent = event as InputEvent;
+          if (inputEvent.inputType !== "insertReplacementText") return;
+          const targetRange = inputEvent.getTargetRanges()[0];
+          const sel = window.getSelection();
+          if (!targetRange && !sel?.rangeCount) return;
+          inputEvent.preventDefault();
+          const range = document.createRange();
+          if (targetRange) {
+            range.setStart(targetRange.startContainer, targetRange.startOffset);
+            range.setEnd(targetRange.endContainer, targetRange.endOffset);
+          } else {
+            const live = sel!.getRangeAt(0);
+            range.setStart(live.startContainer, live.startOffset);
+            range.setEnd(live.endContainer, live.endOffset);
+          }
+          const replacement = inputEvent.data ?? "";
+          range.deleteContents();
+          const textNode = document.createTextNode(replacement);
+          range.insertNode(textNode);
+          if (sel) {
+            sel.removeAllRanges();
+            const caret = document.createRange();
+            caret.setStart(textNode, replacement.length);
+            caret.collapse(true);
+            sel.addRange(caret);
+          }
+          p.normalize();
+          const target = el as HTMLElement & { __ftBeforeInputHandled?: number };
+          target.__ftBeforeInputHandled = (target.__ftBeforeInputHandled ?? 0) + 1;
+          el.dispatchEvent(
+            new InputEvent("input", {
+              bubbles: true,
+              inputType: "insertReplacementText",
+              data: replacement,
+            }),
+          );
+        });
+        document.body.appendChild(el);
+      });
+      await waitForInputReady(page, selector);
+      await page.click(selector);
+
+      // 1. Tab acceptance (via early Tab bridge).
+      await page.keyboard.type("w");
+      const firstPrediction = await waitUntil(
+        "first suggestion for class-only .ProseMirror",
+        async () => {
+          const text = (await getVisibleSuggestionTexts(page))[0];
+          return text && /^w\S*[ \xa0]$/i.test(text) ? text : false;
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+      await page.keyboard.press("Tab");
+      await waitUntil(
+        "Tab accepted suggestion in class-only .ProseMirror",
+        async () => {
+          const text = await page.$eval(selector, (el) => el.textContent ?? "");
+          return normalizeSuggestionText(text) === normalizeSuggestionText(firstPrediction);
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+
+      // 2. Click acceptance.
+      await page.keyboard.type("h");
+      const secondPrediction = await waitUntil(
+        "second suggestion for class-only .ProseMirror",
+        async () => {
+          const text = (await getVisibleSuggestionTexts(page))[0];
+          return text && /^h\S*[ \xa0]$/i.test(text) ? text : false;
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+      await clickFirstVisibleSuggestion(page);
+      const expected = `${normalizeSuggestionText(firstPrediction)} ${normalizeSuggestionText(secondPrediction)}`;
+      await waitUntil(
+        "Click accepted suggestion in class-only .ProseMirror",
+        async () => {
+          const text = await page.$eval(selector, (el) => el.textContent ?? "");
+          return normalizeSuggestionText(text) === expected;
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+
+      expect(
+        await page.$eval(
+          selector,
+          (el) => (el as HTMLElement & { __ftBeforeInputHandled?: number }).__ftBeforeInputHandled,
+        ),
+      ).toBe(2);
+    },
+    suiteTimeout(30000, 50000),
+  );
+
   async function prepareSlate(value: unknown[]) {
     await gotoTestPage(page, { enableSlate: true });
     await page.bringToFront();

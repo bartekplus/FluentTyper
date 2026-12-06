@@ -60,6 +60,7 @@ export type HostEditorBridgeRequest =
         "applyProseMirror" | "applyQuill" | "applySlate" | "applyGutenberg" | "applyReviewModel";
     } & HostEditorReviewApplyRequest)
   | { action: "reviewTransaction"; phase: ReviewTransactionPhase }
+  | { action: "identifyProseMirror" }
   | { action: "quillHistoryBoundary" }
   | { action: "getBlockContext" }
   | ({ action: "applyBlockReplacement" } & HostEditorBlockReplacement);

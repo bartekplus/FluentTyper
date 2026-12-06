@@ -16,12 +16,18 @@ import { NOTION_LEAF_SELECTOR, notionRootOf } from "./NotionEnvironment";
  * RoosterJS has none: its DOM_EDITOR_SELECTOR entry is a candidate that the
  * MAIN-world bridge must identify (ReviewDomEditors.ts).
  */
-export const MODEL_EDITOR_SELECTOR =
-  "[data-lexical-editor], .ProseMirror, [data-slate-editor], .DraftEditor-root, " +
+/**
+ * Model-editor fingerprints other than `.ProseMirror` (which is identified in
+ * the MAIN world so class-only `.ProseMirror` elements keep the generic path).
+ */
+export const NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR =
+  "[data-lexical-editor], [data-slate-editor], .DraftEditor-root, " +
   "[data-contents], .ck-editor__editable, trix-editor, .cke_editable, " +
   ".mce-content-body, .fr-element, .note-editable, " +
   `${NOTION_LEAF_SELECTOR}, ` +
   GUTENBERG_FIELD_SELECTOR;
+
+export const MODEL_EDITOR_SELECTOR = `.ProseMirror, ${NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR}`;
 
 /** Editors whose model and history accept writes only through the host bridge. */
 export const HOST_MODEL_EDITOR_SELECTOR = ".ProseMirror, [data-slate-editor]";

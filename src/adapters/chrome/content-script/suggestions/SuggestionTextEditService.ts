@@ -139,6 +139,17 @@ export class SuggestionTextEditService {
     let snapshot = TextTargetAdapter.snapshot(entry.elem);
     const tokenInfo = this.findMentionToken(snapshot.beforeCursor);
     const triggerText = tokenInfo.token || entry.latestMentionText;
+    if (
+      blockContext &&
+      !triggerText &&
+      !(
+        blockContext.beforeCursor.length === 0 &&
+        blockContext.afterCursor.length === 0 &&
+        this.contentEditableAdapter.isCollapsedSelectionBeforeBlockBoundary(entry.elem)
+      )
+    ) {
+      return this.acceptContentEditableSuggestion(entry, suggestion, blockContext, "");
+    }
 
     if (!isTextValueTarget && triggerText && snapshot.beforeCursor.length === 0) {
       const fullText = entry.elem.textContent ?? "";
@@ -919,8 +930,11 @@ export class SuggestionTextEditService {
       });
       if (result.applied || result.unverified) {
         consumeKeyboardEvent(event);
-        return;
       }
+      return;
+    }
+    if (activeBlock !== null && this.hostEditorAdapterResolver.resolve(entry.elem)) {
+      return;
     }
 
     const result = this.replaceTextByOffsets(

@@ -1,4 +1,7 @@
-import { editorCapabilities, MODEL_EDITOR_SELECTOR } from "../suggestions/EditorCapabilities";
+import {
+  editorCapabilities,
+  NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR,
+} from "../suggestions/EditorCapabilities";
 import { prepareNativeReviewTransaction } from "./NativeReviewTransaction";
 import { expectedFormatting, formattingPreservingEdits } from "./RichTextFormatting";
 import { InjectedHostEditorPageBridge } from "../suggestions/HostEditorPageBridge";
@@ -511,7 +514,8 @@ export class ContentEditableReviewTarget implements ReviewTargetHandle {
       !proseMirror &&
       !slate &&
       !quill &&
-      (!!element.closest(MODEL_EDITOR_SELECTOR) ||
+      (!!element.closest(NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR) ||
+        this.pageBridge.isProseMirror(element) ||
         (element.matches(DOM_EDITOR_SELECTOR) &&
           this.pageBridge.reviewTransaction(element, "identify")));
     const hostModel = eligible && fingerprint && !!this.pageBridge.readReviewModel(element);
@@ -547,7 +551,8 @@ export class ContentEditableReviewTarget implements ReviewTargetHandle {
     // A model can mount on the same DOM host while Review remains open.
     const newModel =
       this.kind === "contenteditable" &&
-      (this.element.closest(MODEL_EDITOR_SELECTOR) ||
+      (this.element.closest(NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR) ||
+        this.pageBridge.isProseMirror(this.element) ||
         (this.element.classList.contains("ql-editor") && this.element.closest(".ql-container")));
     return newModel ? { apply: false, bulk: false } : this.adapterCapabilities;
   }

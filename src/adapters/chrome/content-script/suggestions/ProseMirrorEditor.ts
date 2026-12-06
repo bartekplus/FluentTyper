@@ -99,6 +99,32 @@ function descriptor(root: HTMLElement): Descriptor | null {
 }
 
 /**
+ * True when `elem` or a `.ProseMirror` ancestor actually belongs to a ProseMirror
+ * editor (`pmViewDesc`, a live observed view, or a Tiptap-style `editor.view`
+ * with `state` and `dispatch`). Class-only `.ProseMirror` elements return false.
+ */
+export function isProseMirror(elem: HTMLElement): boolean {
+  try {
+    for (
+      let root = elem.closest<HTMLElement>(".ProseMirror");
+      root;
+      root = root.parentElement?.closest<HTMLElement>(".ProseMirror") ?? null
+    ) {
+      const view = views.get(root);
+      if (view && !view.isDestroyed && view.dom === root) return true;
+      if ((root as HTMLElement & { pmViewDesc?: unknown }).pmViewDesc != null) return true;
+      const editorView = (
+        root as HTMLElement & { editor?: { view?: { state?: unknown; dispatch?: unknown } } }
+      ).editor?.view;
+      if (editorView?.state != null && typeof editorView.dispatch === "function") return true;
+    }
+  } catch {
+    // Property access may throw on exotic host objects.
+  }
+  return false;
+}
+
+/**
  * ProseMirror 1.44+ removed ViewDesc.setSelection, so focus alone no longer
  * passes `view` into docView. When a focused ProseMirror root has no cached
  * view yet, nudge its selectionchange listener while posFromDOM returns -1
