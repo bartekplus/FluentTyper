@@ -18,7 +18,11 @@ import {
   offsetRangeToDomRange,
 } from "../review/ContentEditableTextMap";
 import { isLockedField, isSensitiveField } from "./FieldEligibility";
-import { isValidBlockReplacement, type LineEditorBlockContext } from "./HostEditorControllerUtils";
+import {
+  isComposingIn,
+  isValidBlockReplacement,
+  type LineEditorBlockContext,
+} from "./HostEditorControllerUtils";
 import type { HostEditorApplyResult } from "./HostEditorAdapterResolver";
 
 type HostView = EditorView & { docView: Descriptor; domObserver: { flush(): void } };
@@ -26,25 +30,39 @@ type HostView = EditorView & { docView: Descriptor; domObserver: { flush(): void
 interface Descriptor {
   dom: HTMLElement;
   node: ModelNode;
-  setSelection: (
+  damage: number;
+  setSelection?: (
     this: Descriptor,
     anchor: number,
     head: number,
     view: HostView,
     force?: boolean,
   ) => void;
+  update: (
+    this: Descriptor,
+    node: ModelNode,
+    outerDeco: unknown,
+    innerDeco: unknown,
+    view: HostView,
+    position: number,
+  ) => boolean;
   updateChildren: (this: Descriptor, view: HostView, position: number) => void;
+  posFromDOM: (this: Descriptor, dom: Node, offset: number, bias: number) => number;
 }
 const views = new WeakMap<HTMLElement, HostView>();
 let observationEnabled = false;
+let probing = false;
+let savedDamage = 0;
 const hooks = new WeakMap<
   Descriptor,
   {
     active: boolean;
     root: WeakRef<HTMLElement>;
-    select: Descriptor["setSelection"];
+    select?: Descriptor["setSelection"];
+    wrappedSelect?: Descriptor["setSelection"];
+    updateNode: Descriptor["update"];
+    wrappedUpdateNode: Descriptor["update"];
     update: Descriptor["updateChildren"];
-    wrappedSelect: Descriptor["setSelection"];
     wrappedUpdate: Descriptor["updateChildren"];
   }
 >();
@@ -58,7 +76,9 @@ export function setProseMirrorObservationEnabled(enabled: boolean): void {
     const hook = desc && hooks.get(desc);
     if (!desc || !hook) continue;
     hook.active = false;
-    if (desc.setSelection === hook.wrappedSelect) desc.setSelection = hook.select;
+    if (hook.wrappedSelect && desc.setSelection === hook.wrappedSelect)
+      desc.setSelection = hook.select;
+    if (desc.update === hook.wrappedUpdateNode) desc.update = hook.updateNode;
     if (desc.updateChildren === hook.wrappedUpdate) desc.updateChildren = hook.update;
     const root = hook.root.deref();
     if (root) views.delete(root);
@@ -71,10 +91,58 @@ function descriptor(root: HTMLElement): Descriptor | null {
   const value = (root as HTMLElement & { pmViewDesc?: Descriptor }).pmViewDesc;
   return value?.dom === root &&
     value.node?.type?.name === "doc" &&
-    typeof value.setSelection === "function" &&
-    typeof value.updateChildren === "function"
+    typeof value.update === "function" &&
+    typeof value.updateChildren === "function" &&
+    typeof value.posFromDOM === "function"
     ? value
     : null;
+}
+
+/**
+ * ProseMirror 1.44+ removed ViewDesc.setSelection, so focus alone no longer
+ * passes `view` into docView. When a focused ProseMirror root has no cached
+ * view yet, nudge its selectionchange listener while posFromDOM returns -1
+ * (so readDOMChange dispatches nothing) and damage is non-zero (so flush calls
+ * view.updateState(view.state) -> docView.update(..., view, -1)).
+ */
+function probeFocusedView(root: HTMLElement, desc: Descriptor): void {
+  if (probing || views.has(root) || !root.isConnected || isComposingIn(root)) return;
+  const tree = root.getRootNode() as Document | ShadowRoot;
+  if (tree.activeElement !== root) return;
+  const doc = root.ownerDocument;
+  const win = doc.defaultView;
+  const sel =
+    (tree as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.() ??
+    doc.getSelection();
+  if (!win || !sel) return;
+  const savedRanges: Range[] = [];
+  for (let i = 0; i < sel.rangeCount; i++) savedRanges.push(sel.getRangeAt(i).cloneRange());
+  let restored = false;
+  const restoreSelection = () => {
+    if (restored) return;
+    restored = true;
+    sel.removeAllRanges();
+    for (const range of savedRanges) sel.addRange(range);
+  };
+  const origPosFromDOM = desc.posFromDOM;
+  probing = true;
+  savedDamage = desc.damage;
+  desc.damage = savedDamage | 1;
+  desc.posFromDOM = function () {
+    restoreSelection();
+    return -1;
+  };
+  try {
+    const probeOffset =
+      sel.anchorNode === root && sel.anchorOffset === 0 ? root.childNodes.length : 0;
+    sel.collapse(root, probeOffset);
+    doc.dispatchEvent(new win.Event("selectionchange"));
+  } finally {
+    desc.posFromDOM = origPosFromDOM;
+    desc.damage = savedDamage;
+    probing = false;
+    restoreSelection();
+  }
 }
 
 /** ProseMirror passes its owning view to these methods during normal updates.
@@ -83,36 +151,64 @@ function descriptor(root: HTMLElement): Descriptor | null {
  * remain read-only until their owning view can be verified.
  */
 export function observeProseMirror(root: HTMLElement): void {
+  if (!observationEnabled || probing) return;
   const desc = descriptor(root);
-  if (!observationEnabled || !desc || hooks.has(desc)) return;
-  const hook = {
-    active: true,
-    root: new WeakRef(root),
-    select: desc.setSelection,
-    update: desc.updateChildren,
-    wrappedSelect: desc.setSelection,
-    wrappedUpdate: desc.updateChildren,
-  };
-  const remember = (view: HostView) => {
-    if (hook.active && view.dom === root && !view.isDestroyed && view.docView === desc)
-      views.set(root, view);
-  };
-  const select = desc.setSelection;
-  desc.setSelection = function (anchor, head, view, force) {
-    remember(view);
-    return select.call(this, anchor, head, view, force);
-  };
-  const update = desc.updateChildren;
-  desc.updateChildren = function (view, position) {
-    remember(view);
-    return update.call(this, view, position);
-  };
-  hook.wrappedSelect = desc.setSelection;
-  hook.wrappedUpdate = desc.updateChildren;
-  hooks.set(desc, hook);
-  // Weak references let removed editors be collected between enable cycles.
-  for (const reference of descriptors) if (!reference.deref()) descriptors.delete(reference);
-  descriptors.add(new WeakRef(desc));
+  if (!desc) return;
+  if (!hooks.has(desc)) {
+    const hook: {
+      active: boolean;
+      root: WeakRef<HTMLElement>;
+      select?: Descriptor["setSelection"];
+      wrappedSelect?: Descriptor["setSelection"];
+      updateNode: Descriptor["update"];
+      wrappedUpdateNode: Descriptor["update"];
+      update: Descriptor["updateChildren"];
+      wrappedUpdate: Descriptor["updateChildren"];
+    } = {
+      active: true,
+      root: new WeakRef(root),
+      select: desc.setSelection,
+      updateNode: desc.update,
+      wrappedUpdateNode: desc.update,
+      update: desc.updateChildren,
+      wrappedUpdate: desc.updateChildren,
+    };
+    const remember = (view: HostView) => {
+      if (hook.active && view.dom === root && !view.isDestroyed && view.docView === desc)
+        views.set(root, view);
+    };
+    if (typeof desc.setSelection === "function") {
+      const select = desc.setSelection;
+      desc.setSelection = function (anchor, head, view, force) {
+        remember(view);
+        return select.call(this, anchor, head, view, force);
+      };
+      hook.wrappedSelect = desc.setSelection;
+    }
+    const updateNode = desc.update;
+    desc.update = function (node, outerDeco, innerDeco, view, position) {
+      remember(view);
+      if (probing && this === desc) {
+        this.damage = savedDamage;
+        return true;
+      }
+      return updateNode.call(this, node, outerDeco, innerDeco, view, position);
+    };
+    const update = desc.updateChildren;
+    desc.updateChildren = function (view, position) {
+      remember(view);
+      return update.call(this, view, position);
+    };
+    hook.wrappedUpdateNode = desc.update;
+    hook.wrappedUpdate = desc.updateChildren;
+    hooks.set(desc, hook);
+    // Weak references let removed editors be collected between enable cycles.
+    for (const reference of descriptors) if (!reference.deref()) descriptors.delete(reference);
+    descriptors.add(new WeakRef(desc));
+  }
+  if (!views.has(root) && typeof desc.setSelection !== "function") {
+    probeFocusedView(root, desc);
+  }
 }
 
 function owningView(root: HTMLElement): HostView | null {

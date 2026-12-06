@@ -245,8 +245,13 @@ async function launchFirefox(): Promise<Browser> {
     browser: "firefox",
     headless: !IS_HEADED,
     defaultViewport: null,
-    // Firefox's WebDriver BiDi refuses moz-extension:// navigation without this.
+    // Firefox's WebDriver BiDi refuses moz-extension:// navigation without this
+    // (CLI flag in Firefox < 161, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 in 161+).
     args: ["--remote-allow-system-access"],
+    env: {
+      ...process.env,
+      MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1",
+    },
     extraPrefsFirefox: {
       "extensions.webextensions.uuids": JSON.stringify({
         [FIREFOX_EXTENSION_ID]: FIREFOX_EXTENSION_HOST,
@@ -254,9 +259,9 @@ async function launchFirefox(): Promise<Browser> {
     },
   });
 
-  const extensionId = await browser.installExtension(EXTENSION_PATH);
-  if (extensionId !== FIREFOX_EXTENSION_ID) {
-    throw new Error(`Unexpected Firefox extension id: ${extensionId}`);
+  const extension = await browser.installExtension(EXTENSION_PATH);
+  if (extension.id !== FIREFOX_EXTENSION_ID) {
+    throw new Error(`Unexpected Firefox extension id: ${extension.id}`);
   }
   firefoxExtensionHost = FIREFOX_EXTENSION_HOST;
   return browser;

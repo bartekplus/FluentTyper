@@ -92,7 +92,7 @@ function froala(elem: HTMLElement): Transaction | null {
     undoing?: boolean;
     events: { trigger(name: string): unknown };
   }
-  const box = elem.closest(".fr-box") as (Element & { "data-froala.editor"?: Editor }) | null;
+  const box = elem.closest<Element & { "data-froala.editor"?: Editor }>(".fr-box");
   const editor = box?.["data-froala.editor"];
   if (editor?.el !== elem || editor.edit?.isDisabled?.()) return null;
   return {

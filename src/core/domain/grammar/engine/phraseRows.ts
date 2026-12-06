@@ -33,7 +33,7 @@ const HARAKAT = "[\\u064B-\\u065F\\u0670\\u0640]";
 const HARAKAT_CHARS = new RegExp(HARAKAT, "gu");
 const stripHarakat = (word: string) => word.replace(HARAKAT_CHARS, "");
 // The characters that plainWordKey or stripHarakat change after the lowercase step.
-const KEY_CHANGES = /[’ً-ٰٟـ]/;
+const KEY_CHANGES = /[\u064B-\u065F\u0670\u0640\u2019]/;
 /** plainWordKey without harakat. Most words only need the lowercase step. */
 const wordKey = (word: string) => {
   const lower = word.toLowerCase();

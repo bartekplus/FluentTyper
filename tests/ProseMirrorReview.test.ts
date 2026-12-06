@@ -430,13 +430,15 @@ beforeEach(() => {
 test("FT-INV-3 disable restores ProseMirror descriptor hooks and refuses MAIN-world writes", () => {
   const target = editor([paragraph("teh cat")]);
   const root = target.element as HTMLElement & {
-    pmViewDesc: { setSelection: unknown; updateChildren: unknown };
+    pmViewDesc: { update: unknown; updateChildren: unknown };
   };
-  const wrapped = root.pmViewDesc.setSelection;
+  const wrappedUpdate = root.pmViewDesc.update;
+  const wrappedUpdateChildren = root.pmViewDesc.updateChildren;
   document.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "false");
   document.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
   document.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
-  expect(root.pmViewDesc.setSelection).not.toBe(wrapped);
+  expect(root.pmViewDesc.update).not.toBe(wrappedUpdate);
+  expect(root.pmViewDesc.updateChildren).not.toBe(wrappedUpdateChildren);
   const session = new HostEditorAdapterResolver().resolve(root);
   expect(session).toBeNull();
   expect(view!.state.doc.textContent).toBe("teh cat");

@@ -167,7 +167,9 @@ describe("SuggestionPositioningService", () => {
 
     service.syncMenuTypography(menu, editable);
 
-    expect(menu.style.fontFamily).toBe(SUGGESTION_POPUP_FONT_FAMILY);
+    const expectedFont = document.createElement("div");
+    expectedFont.style.fontFamily = SUGGESTION_POPUP_FONT_FAMILY;
+    expect(menu.style.fontFamily).toBe(expectedFont.style.fontFamily);
     expect(menu.style.getPropertyValue("--ft-font-family")).toBe(SUGGESTION_POPUP_FONT_FAMILY);
     expect(menu.style.getPropertyValue("--ft-font-weight")).toBe(SUGGESTION_POPUP_FONT_WEIGHT);
     expect(menu.style.getPropertyValue("--ft-letter-spacing")).toBe(
