@@ -1242,7 +1242,7 @@ describe("SuggestionManagerRuntime", () => {
       const input = document.createElement("input");
       input.type = "text";
       input.setAttribute("autocomplete", "email");
-      input.style.transition = "all 200ms";
+      input.style.transition = "padding-right 200ms";
       // While the transition runs, the first measurement still has the old padding.
       input.getBoundingClientRect = () =>
         new DOMRect(
@@ -1259,7 +1259,7 @@ describe("SuggestionManagerRuntime", () => {
       runtime.queryAndAttachHelper();
 
       expect(input.style.paddingRight).toBe("");
-      expect(input.style.transition).toBe("all 200ms");
+      expect(input.style.transition).toBe("padding-right 200ms");
     });
 
     test("shows a manual attach icon for semantic autocomplete conflicts", () => {
@@ -1978,6 +1978,7 @@ describe("SuggestionManagerRuntime", () => {
       const shadowInput = document.createElement("input");
       shadowInput.type = "text";
       shadowInput.setAttribute("list", "cities");
+      shadowInput.style.backgroundColor = "transparent";
       shadow.append(list, shadowInput);
 
       runtime.queryAndAttachHelper();

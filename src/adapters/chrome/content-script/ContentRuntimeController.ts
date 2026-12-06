@@ -347,8 +347,10 @@ export class ContentRuntimeController {
           command: CMD_CONTENT_SCRIPT_REVIEW_SPELLING,
           context: { lang, words: [...words] },
         };
-        const response = (await chrome.runtime.sendMessage(message)) as
-          ReviewSpellingResponse | undefined;
+        const response = await chrome.runtime.sendMessage<
+          ContentScriptReviewSpellingMessage,
+          ReviewSpellingResponse | undefined
+        >(message);
         if (response?.ok === false && response.error === "resource-failed")
           throw new Error("dictionary-resource-failed");
         return response?.ok === true && Array.isArray(response.results) ? response.results : null;

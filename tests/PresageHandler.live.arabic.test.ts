@@ -23,7 +23,7 @@ describe("PresageHandler live Arabic (ar_SA)", () => {
     // gen_ngram.py strips tatweel/harakat from Arabic keys because the
     // runtime strips tatweel from typed input. Data built before that fix
     // suggested "علماً" for "علم" instead of the bare "علما".
-    const marks = /[ـً-ْٰ]/;
+    const marks = /[\u064B-\u0652\u0670\u0640]/;
     const ilm = await runPrediction(handler, "علم", "", "ar_SA");
     expect(ilm.predictions).toContain("علما");
     for (const prefix of ["علم", "الم", "الت", "وال", "مست", "است"]) {

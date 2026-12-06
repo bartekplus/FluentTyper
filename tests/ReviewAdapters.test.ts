@@ -1767,7 +1767,7 @@ describe("in-field review button", () => {
           expect(
             Number.parseFloat(container.style.top) * scale + 100 + (2 - 20) * scale,
           ).toBeCloseTo(slot.top, 0);
-          expect(container.style.transform).toBe(`scale(${1 / scale}, ${1 / scale})`);
+          expect(container.style.transform).toBe(`scale(${1 / scale})`);
         } finally {
           manual.removeAll();
         }
