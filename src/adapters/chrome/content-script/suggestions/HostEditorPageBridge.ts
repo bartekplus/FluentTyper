@@ -60,6 +60,17 @@ export class InjectedHostEditorPageBridge {
     return response?.ok && "result" in response ? response.result : NOT_APPLIED;
   }
 
+  /**
+   * True when `elem` is in a real ProseMirror editor (`pmViewDesc` or an
+   * `EditorView` with `state` and `dispatch`). Without an active MAIN-world
+   * bridge, `.ProseMirror` keeps the conservative class guard.
+   */
+  public isProseMirror(elem: HTMLElement): boolean {
+    if (!elem.closest(".ProseMirror")) return false;
+    const response = this.dispatchRequest(elem, { action: "identifyProseMirror" });
+    return response?.ok && "result" in response ? response.result.applied : true;
+  }
+
   public readProseMirror(elem: HTMLElement): ReviewTargetText | null {
     const response = this.dispatchRequest(elem, { action: "readProseMirror" });
     return response?.ok && "snapshot" in response ? response.snapshot : null;

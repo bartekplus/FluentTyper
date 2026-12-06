@@ -1946,3 +1946,35 @@ test("only a pause for a site list starts the site list grace", () => {
   expect(canInteract.mock.calls).toEqual([[false], [false]]);
   input.remove();
 });
+
+test("clears suggestions and warns when editor target refuses suggestion acceptance", () => {
+  const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  const hideMenu = jest.fn();
+  const root = createEditor("<p>fun</p>");
+  setCaret(root.firstElementChild!.firstChild!, 3);
+  const entry = createSuggestionEntry({
+    elem: root,
+    suggestions: ["function "],
+    selectedIndex: 0,
+  });
+  const session = makeSession({
+    entry,
+    hideMenu,
+    textEditService: {
+      acceptSuggestion: jest.fn(() => null),
+      applyGrammarEdit: jest.fn(),
+      syncManualAutoFixSuppression: jest.fn(),
+    },
+  });
+  try {
+    expect(session.acceptSuggestion("function ")).toBe(false);
+    expect(entry.suggestions).toEqual([]);
+    expect(hideMenu).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[SuggestionEntrySession] Suggestion acceptance refused by editor target",
+      expect.objectContaining({ suggestionId: entry.id, tagName: "DIV" }),
+    );
+  } finally {
+    warnSpy.mockRestore();
+  }
+});

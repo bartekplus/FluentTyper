@@ -15,6 +15,7 @@ import {
 } from "./GutenbergEditor";
 import { gutenbergSelectedField, isGutenbergField } from "./GutenbergEnvironment";
 import {
+  isProseMirror,
   observeProseMirror,
   setProseMirrorObservationEnabled,
   readProseMirror,
@@ -582,7 +583,8 @@ export function installHostEditorMainWorldBridge(doc: Document = document): void
       let response: unknown = { ok: false };
       try {
         const request = JSON.parse(rawRequest) as HostEditorBridgeRequest;
-        observeProseMirror(source);
+        const pmRoot = source.closest<HTMLElement>(".ProseMirror");
+        if (pmRoot) observeProseMirror(pmRoot);
         const controller = findLineEditorController(source);
         const ckEditor = controller ? null : findCKEditor5Instance(source);
         const slate = source.matches(SLATE_ROOT_SELECTOR);
@@ -620,6 +622,11 @@ export function installHostEditorMainWorldBridge(doc: Document = document): void
         } else if (request.action === "reviewTransaction") {
           const applied = reviewTransaction(source, request.phase);
           response = { ok: true, result: { applied, didDispatchInput: false } };
+        } else if (request.action === "identifyProseMirror") {
+          response = {
+            ok: true,
+            result: { applied: isProseMirror(source), didDispatchInput: false },
+          };
         } else if (request.action === "readProseMirror") {
           const snapshot = readProseMirror(source);
           if (snapshot) response = { ok: true, snapshot };

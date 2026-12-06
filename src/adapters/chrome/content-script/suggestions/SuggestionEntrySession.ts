@@ -1450,6 +1450,11 @@ export class SuggestionEntrySession {
     const accepted = this.options.textEditService.acceptSuggestion(this.entry, suggestion);
     if (!accepted) {
       this.entry.suppressNextSuggestionInputPrediction = false;
+      this.clearSuggestions();
+      logger.warn("Suggestion acceptance refused by editor target", {
+        suggestionId: this.entry.id,
+        tagName: this.entry.elem.tagName,
+      });
       return false;
     }
     this.lastAcceptedSuggestion = suggestion;

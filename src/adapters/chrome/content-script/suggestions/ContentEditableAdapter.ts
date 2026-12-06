@@ -1,6 +1,6 @@
 import { InjectedHostEditorPageBridge } from "./HostEditorPageBridge";
 import { rangeInsideTarget } from "./TextTargetAdapter";
-import { HOST_MODEL_EDITOR_SELECTOR, MODEL_EDITOR_SELECTOR } from "./EditorCapabilities";
+import { NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR } from "./EditorCapabilities";
 import { DOM_EDITOR_SELECTOR } from "./ReviewDomEditors";
 import { isGutenbergField, isGutenbergContainer } from "./GutenbergEnvironment";
 import { notionRootOf, notionSelectionSettledIn, notionWriteKept } from "./NotionEnvironment";
@@ -83,10 +83,12 @@ export class ContentEditableAdapter {
     cursorAfter: number,
     { scopeRoot = null }: { scopeRoot?: HTMLElement | null } = {},
   ): ContentEditableEditResult {
+    const bridge = new InjectedHostEditorPageBridge(elem.ownerDocument);
     // ProseMirror, Slate and Gutenberg own their model and history. The host bridge is their
     // only writer; a refused or unavailable host transaction must never fall through to DOM edits.
     if (
-      elem.matches(HOST_MODEL_EDITOR_SELECTOR) ||
+      elem.matches("[data-slate-editor]") ||
+      (elem.matches(".ProseMirror") && bridge.isProseMirror(elem)) ||
       isGutenbergField(elem) ||
       isGutenbergContainer(elem)
     ) {
@@ -189,7 +191,6 @@ export class ContentEditableAdapter {
     // Quill merges the changes of the last second into one undo step. A boundary
     // before and after the write keeps the write apart from typed text.
     // It runs page code, so it comes before focus and the checks after focus.
-    const bridge = new InjectedHostEditorPageBridge(elem.ownerDocument);
     const quillHistoryBoundary = () => {
       if (elem.matches(".ql-editor")) bridge.quillHistoryBoundary(elem);
     };
@@ -298,8 +299,9 @@ export class ContentEditableAdapter {
     // to a foreign DOM edit when they decline it (FT-INV-5).
     if (
       elem.closest(
-        "[data-lexical-editor], [data-slate-editor], .DraftEditor-root, [data-contents], .ck-editor__editable, .ProseMirror, trix-editor",
-      )
+        "[data-lexical-editor], [data-slate-editor], .DraftEditor-root, [data-contents], .ck-editor__editable, trix-editor",
+      ) ||
+      bridge.isProseMirror(elem)
     ) {
       restoreSelection();
       return refused;
@@ -333,7 +335,11 @@ export class ContentEditableAdapter {
           ...(result.unverified || !verified() ? { unverified: true } : {}),
         };
       // A field that only shares the RoosterJS markup keeps the generic path.
-      if (elem.closest(MODEL_EDITOR_SELECTOR) || bridge.reviewTransaction(elem, "identify")) {
+      if (
+        elem.closest(NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR) ||
+        bridge.isProseMirror(elem) ||
+        bridge.reviewTransaction(elem, "identify")
+      ) {
         restoreSelection();
         return refused;
       }

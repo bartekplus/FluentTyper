@@ -51,6 +51,9 @@ let view: EditorView | undefined;
 afterEach(() => {
   view?.destroy();
   view = undefined;
+  document.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "false");
+  document.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+  document.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
 });
 
 function editor(content: unknown[], plugins: Plugin[] = []) {
@@ -477,4 +480,64 @@ test("FT-INV-3 disable restores ProseMirror descriptor hooks and refuses MAIN-wo
   document.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "true");
   document.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
   document.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+});
+
+test("class-only .ProseMirror without pmViewDesc uses generic contenteditable while ProseMirror expandos stay gated", () => {
+  const createNode = () => {
+    const el = document.body.appendChild(document.createElement("div"));
+    el.setAttribute("contenteditable", "true");
+    Object.defineProperty(el, "isContentEditable", { configurable: true, value: true });
+    el.className = "tiptap ProseMirror";
+    el.textContent = "teh cat";
+    return el;
+  };
+
+  // claude.ai-shaped custom editor: .ProseMirror class and stub el.editor.view without state/dispatch or pmViewDesc.
+  const claudeLike = createNode();
+  claudeLike.setAttribute("data-cds", "Editor");
+  Object.assign(claudeLike, {
+    editor: {
+      view: {
+        dom: claudeLike,
+        composing: false,
+        editable: true,
+        isDestroyed: false,
+        hasFocus: () => true,
+        focus: () => undefined,
+      },
+    },
+  });
+  const claudeTarget = new ContentEditableReviewTarget(claudeLike);
+  expect(claudeTarget.kind).toBe("contenteditable");
+  expect(claudeTarget.capabilities).toEqual({ apply: true, bulk: true });
+
+  // Unverified ProseMirror (pmViewDesc present, view unverified): stays Review-only and refuses generic writes.
+  const unverifiedPm = createNode();
+  Object.assign(unverifiedPm, { pmViewDesc: {} });
+  const unverifiedTarget = new ContentEditableReviewTarget(unverifiedPm);
+  expect(unverifiedTarget.kind).toBe("model-editor");
+  expect(unverifiedTarget.capabilities).toEqual({ apply: false, bulk: false });
+  expect(new ContentEditableAdapter().replaceTextByOffsets(unverifiedPm, 0, 3, "the", 3)).toEqual({
+    appliedBy: "refused",
+    didMutateDom: false,
+    didDispatchInput: false,
+  });
+
+  // Tiptap-like editor.view exposing state and dispatch (even without pmViewDesc): identified as ProseMirror.
+  const tiptapLike = createNode();
+  Object.assign(tiptapLike, {
+    editor: { view: { state: {}, dispatch: () => undefined } },
+  });
+  const tiptapTarget = new ContentEditableReviewTarget(tiptapLike);
+  expect(tiptapTarget.kind).toBe("model-editor");
+  expect(tiptapTarget.capabilities).toEqual({ apply: false, bulk: false });
+  expect(new ContentEditableAdapter().replaceTextByOffsets(tiptapLike, 0, 3, "the", 3)).toEqual({
+    appliedBy: "refused",
+    didMutateDom: false,
+    didDispatchInput: false,
+  });
+
+  claudeLike.remove();
+  unverifiedPm.remove();
+  tiptapLike.remove();
 });

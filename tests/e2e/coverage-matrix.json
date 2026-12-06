@@ -4955,7 +4955,7 @@
     },
     {
       "id": "prosemirror_editor_transactions",
-      "description": "Real ProseMirror autocomplete and text expansion update the document model across paragraph breaks, select a non-first expansion in an above-caret menu, preserve bold/link marks, and undo restores the prefix or shortcut. Typing corrections preserve the edited text marks; native undo restores the typo without replay.",
+      "description": "Real ProseMirror autocomplete and text expansion update the document model across paragraph breaks, select a non-first expansion in an above-caret menu, preserve bold/link marks, and undo restores the prefix or shortcut. Typing corrections preserve the edited text marks; native undo restores the typo without replay. A class-only .ProseMirror element without a ProseMirror view or pmViewDesc falls back to generic contenteditable editing (beforeinput insertReplacementText and execCommand), while unverified ProseMirror expandos stay refused and refusal clears the open menu with a warning.",
       "coverage": [
         {
           "layer": "unit",
@@ -4965,12 +4965,32 @@
         {
           "layer": "unit",
           "file": "tests/SuggestionTextEditService.test.ts",
+          "test": "accepts suggestions on a .ProseMirror editor without pmViewDesc via beforeinput and execCommand"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionTextEditService.test.ts",
           "test": "delayed spacing preserves the typed key when ProseMirror refuses (bridge available: %s)"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/ProseMirrorReview.test.ts",
+          "test": "class-only .ProseMirror without pmViewDesc uses generic contenteditable while ProseMirror expandos stay gated"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionEntrySession.test.ts",
+          "test": "clears suggestions and warns when editor target refuses suggestion acceptance"
         },
         {
           "layer": "e2e-full",
           "file": "tests/e2e/full.e2e.test.ts",
           "test": "ProseMirror predictions and expansions update the model, preserve formatting and undo"
+        },
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Class-only .ProseMirror editor without pmViewDesc accepts suggestions by Tab and click"
         },
         {
           "layer": "e2e-full",
