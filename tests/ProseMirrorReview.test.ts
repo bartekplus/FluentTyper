@@ -419,6 +419,38 @@ describe("real ProseMirror corrections", () => {
     expect(undo(view!.state, view!.dispatch)).toBe(true);
     expect(view!.state.doc.eq(original)).toBe(true);
   });
+
+  test("enabling on an already-focused editor preserves a backward selection", () => {
+    document.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "false");
+    document.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+    document.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+
+    const doc = schema.nodeFromJSON({ type: "doc", content: [paragraph("teh cat")] });
+    view = new EditorView(document.body.appendChild(document.createElement("div")), {
+      handleScrollToSelection: () => true,
+      state: EditorState.create({
+        doc,
+        selection: TextSelection.create(doc, 8, 4),
+        plugins: [history()],
+      }),
+    });
+    Object.defineProperty(view.dom, "isContentEditable", { configurable: true, value: true });
+    view.focus();
+    const textNode = view.dom.querySelector("p")!.firstChild!;
+    const sel = document.getSelection()!;
+    sel.setBaseAndExtent(textNode, 7, textNode, 3);
+
+    document.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "true");
+    document.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+    document.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+
+    const target = new ContentEditableReviewTarget(view.dom);
+    expect(target.kind).toBe("prosemirror");
+    expect(sel.anchorNode).toBe(textNode);
+    expect(sel.anchorOffset).toBe(7);
+    expect(sel.focusNode).toBe(textNode);
+    expect(sel.focusOffset).toBe(3);
+  });
 });
 
 beforeEach(() => {

@@ -25,30 +25,34 @@ export function translateOnboarding(): void {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  translateOnboarding();
-  const testWindow = window as Window & {
-    __FT_TEST_PERMISSION_CONTAINS__?: (
-      options: chrome.permissions.Permissions,
-    ) => Promise<boolean> | boolean;
-    __FT_TEST_PERMISSION_REQUEST__?: (
-      options: chrome.permissions.Permissions,
-    ) => Promise<boolean> | boolean;
-  };
-  const practiceTextarea = document.getElementById("try-me-textarea") as HTMLTextAreaElement;
-  const controller = new WebsiteAccessPermissionController({
-    elements: {
-      root: document.getElementById("permissions-container") as HTMLElement,
-      badge: document.getElementById("permissions-badge") as HTMLElement,
-      title: document.getElementById("permissions-title") as HTMLElement,
-      body: document.getElementById("permissions-copy") as HTMLElement,
-      action: document.getElementById("grant-permissions-btn") as HTMLButtonElement,
-    },
-    service: new WebsiteAccessPermissionService(window.browser || window.chrome, {
-      contains: (options) => testWindow.__FT_TEST_PERMISSION_CONTAINS__?.(options),
-      request: (options) => testWindow.__FT_TEST_PERMISSION_REQUEST__?.(options),
-    }),
-    onGranted: () => practiceTextarea.focus(),
-  });
-  void controller.initialize();
-});
+document.addEventListener(
+  "DOMContentLoaded",
+  () => {
+    translateOnboarding();
+    const testWindow = window as Window & {
+      __FT_TEST_PERMISSION_CONTAINS__?: (
+        options: chrome.permissions.Permissions,
+      ) => Promise<boolean> | boolean;
+      __FT_TEST_PERMISSION_REQUEST__?: (
+        options: chrome.permissions.Permissions,
+      ) => Promise<boolean> | boolean;
+    };
+    const practiceTextarea = document.getElementById("try-me-textarea") as HTMLTextAreaElement;
+    const controller = new WebsiteAccessPermissionController({
+      elements: {
+        root: document.getElementById("permissions-container") as HTMLElement,
+        badge: document.getElementById("permissions-badge") as HTMLElement,
+        title: document.getElementById("permissions-title") as HTMLElement,
+        body: document.getElementById("permissions-copy") as HTMLElement,
+        action: document.getElementById("grant-permissions-btn") as HTMLButtonElement,
+      },
+      service: new WebsiteAccessPermissionService(window.browser || window.chrome, {
+        contains: (options) => testWindow.__FT_TEST_PERMISSION_CONTAINS__?.(options),
+        request: (options) => testWindow.__FT_TEST_PERMISSION_REQUEST__?.(options),
+      }),
+      onGranted: () => practiceTextarea.focus(),
+    });
+    void controller.initialize();
+  },
+  { once: true },
+);

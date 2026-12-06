@@ -798,6 +798,10 @@ async function toggleOnOff() {
   });
 }
 
-window.document.addEventListener("DOMContentLoaded", function () {
-  init();
-});
+window.document.addEventListener(
+  "DOMContentLoaded",
+  function () {
+    init();
+  },
+  { once: true },
+);

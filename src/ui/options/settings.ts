@@ -1523,92 +1523,96 @@ function setupObservabilityDashboard(registry: SettingsRegistry) {
   }, OBSERVABILITY_POLL_INTERVAL_MS);
 }
 
-window.addEventListener("DOMContentLoaded", function () {
-  localizeDocument(["placeholder", "aria-label"]);
-  setupSaveToast();
-  const defaults: Record<string, unknown> = {};
-  for (const setting of manifest.settings) {
-    if (setting.name !== undefined && "default" in setting) {
-      defaults[setting.name] = (setting as { default?: unknown }).default;
-    }
-  }
-  const store = new Store("settings", defaults);
-  const engine = new SettingsEngine({
-    container: {
-      tabs: document.getElementById("tab-container") as HTMLElement,
-      content: document.getElementById("content") as HTMLElement,
-      mobileTabs: document.getElementById("mobile-section-select") as HTMLSelectElement | null,
-      searchInput: document.getElementById("options-search-input") as HTMLInputElement | null,
-    },
-    store,
-  });
-  const registry = engine.buildFromManifest(manifest);
-
-  void (async () => {
-    renderControlCards(registry.essentialsWorkspacePanel.element, registry, ESSENTIALS_CARDS);
-    renderGrammarWorkspacePanel(registry.grammarWorkspacePanel.element, registry);
-    new LanguageSettingsPanel(registry.languagePreferencesPanel.element, registry, store);
-    new TextAssetsPanel(registry.writingAssetsPanel.element, registry, store);
-    new SiteManagementPanel(
-      registry.siteManagementPanel.element,
-      registry,
-      store,
-      () => void notifyConfigChange(),
-    );
-    new AppearanceStudio(registry.appearanceStudioPanel.element, registry);
-    renderControlCards(registry.dataDiagnosticsPanel.element, registry, DATA_CARDS);
-    if (isDevBuild() && registry.observabilityWorkspacePanel?.element) {
-      renderControlCards(
-        registry.observabilityWorkspacePanel.element,
-        registry,
-        OBSERVABILITY_CARDS,
-      );
-    }
-    renderSupportWorkspacePanel(registry.supportWorkspacePanel.element);
-    renderAboutWorkspacePanel(registry.aboutWorkspacePanel.element);
-    applyOptionsObservabilityRuntime(registry);
-
-    for (const key of [KEY_LANGUAGE, KEY_ENABLED_LANGUAGES]) {
-      registry[key]?.addEvent("action", () => {
-        void validateLanguageSettings(registry, store);
-      });
-    }
-    await validateLanguageSettings(registry, store);
-    setupProductivityInsights();
-    setupObservabilityDashboard(registry);
-    registry.resetProductivityStatsButton.addEvent("action", function () {
-      void (async () => {
-        await sendRuntimeMessage({
-          command: CMD_OPTIONS_RESET_PRODUCTIVITY_STATS,
-          context: {},
-        });
-        const root = document.getElementById("productivityStatsRoot");
-        if (root) {
-          await loadProductivityInsights(root);
-        }
-      })();
-    });
-    registry.clearPersonalizationButton.addEvent("action", function () {
-      if (!window.confirm(i18n.get("clear_personalization_confirm"))) {
-        return;
+window.addEventListener(
+  "DOMContentLoaded",
+  function () {
+    localizeDocument(["placeholder", "aria-label"]);
+    setupSaveToast();
+    const defaults: Record<string, unknown> = {};
+    for (const setting of manifest.settings) {
+      if (setting.name !== undefined && "default" in setting) {
+        defaults[setting.name] = (setting as { default?: unknown }).default;
       }
-      void (async () => {
-        const response = await sendRuntimeMessage<{ ok?: boolean }>({
-          command: CMD_OPTIONS_CLEAR_PERSONALIZATION,
-          context: {},
-        });
-        if (response?.ok) {
-          dispatchSettingsSaveStatus("saved", {
-            message: i18n.get("clear_personalization_success"),
-          });
-        }
-      })();
+    }
+    const store = new Store("settings", defaults);
+    const engine = new SettingsEngine({
+      container: {
+        tabs: document.getElementById("tab-container") as HTMLElement,
+        content: document.getElementById("content") as HTMLElement,
+        mobileTabs: document.getElementById("mobile-section-select") as HTMLSelectElement | null,
+        searchInput: document.getElementById("options-search-input") as HTMLInputElement | null,
+      },
+      store,
     });
+    const registry = engine.buildFromManifest(manifest);
 
-    wireImportExportHandlers(registry);
-    wireRuntimeSettingsHandlers(registry);
-    const inlineEnabled = Boolean(await store.get(KEY_INLINE_SUGGESTION));
-    applyInlineSuggestionLocks(registry, inlineEnabled);
-    applyEmojiFirstLock(registry, (await store.get(KEY_EMOJI_SUGGESTIONS)) === true);
-  })();
-});
+    void (async () => {
+      renderControlCards(registry.essentialsWorkspacePanel.element, registry, ESSENTIALS_CARDS);
+      renderGrammarWorkspacePanel(registry.grammarWorkspacePanel.element, registry);
+      new LanguageSettingsPanel(registry.languagePreferencesPanel.element, registry, store);
+      new TextAssetsPanel(registry.writingAssetsPanel.element, registry, store);
+      new SiteManagementPanel(
+        registry.siteManagementPanel.element,
+        registry,
+        store,
+        () => void notifyConfigChange(),
+      );
+      new AppearanceStudio(registry.appearanceStudioPanel.element, registry);
+      renderControlCards(registry.dataDiagnosticsPanel.element, registry, DATA_CARDS);
+      if (isDevBuild() && registry.observabilityWorkspacePanel?.element) {
+        renderControlCards(
+          registry.observabilityWorkspacePanel.element,
+          registry,
+          OBSERVABILITY_CARDS,
+        );
+      }
+      renderSupportWorkspacePanel(registry.supportWorkspacePanel.element);
+      renderAboutWorkspacePanel(registry.aboutWorkspacePanel.element);
+      applyOptionsObservabilityRuntime(registry);
+
+      for (const key of [KEY_LANGUAGE, KEY_ENABLED_LANGUAGES]) {
+        registry[key]?.addEvent("action", () => {
+          void validateLanguageSettings(registry, store);
+        });
+      }
+      await validateLanguageSettings(registry, store);
+      setupProductivityInsights();
+      setupObservabilityDashboard(registry);
+      registry.resetProductivityStatsButton.addEvent("action", function () {
+        void (async () => {
+          await sendRuntimeMessage({
+            command: CMD_OPTIONS_RESET_PRODUCTIVITY_STATS,
+            context: {},
+          });
+          const root = document.getElementById("productivityStatsRoot");
+          if (root) {
+            await loadProductivityInsights(root);
+          }
+        })();
+      });
+      registry.clearPersonalizationButton.addEvent("action", function () {
+        if (!window.confirm(i18n.get("clear_personalization_confirm"))) {
+          return;
+        }
+        void (async () => {
+          const response = await sendRuntimeMessage<{ ok?: boolean }>({
+            command: CMD_OPTIONS_CLEAR_PERSONALIZATION,
+            context: {},
+          });
+          if (response?.ok) {
+            dispatchSettingsSaveStatus("saved", {
+              message: i18n.get("clear_personalization_success"),
+            });
+          }
+        })();
+      });
+
+      wireImportExportHandlers(registry);
+      wireRuntimeSettingsHandlers(registry);
+      const inlineEnabled = Boolean(await store.get(KEY_INLINE_SUGGESTION));
+      applyInlineSuggestionLocks(registry, inlineEnabled);
+      applyEmojiFirstLock(registry, (await store.get(KEY_EMOJI_SUGGESTIONS)) === true);
+    })();
+  },
+  { once: true },
+);

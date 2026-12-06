@@ -115,12 +115,25 @@ function probeFocusedView(root: HTMLElement, desc: Descriptor): void {
     (tree as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.() ??
     doc.getSelection();
   if (!win || !sel) return;
+  const anchorNode = sel.anchorNode;
+  const anchorOffset = sel.anchorOffset;
+  const focusNode = sel.focusNode;
+  const focusOffset = sel.focusOffset;
   const savedRanges: Range[] = [];
   for (let i = 0; i < sel.rangeCount; i++) savedRanges.push(sel.getRangeAt(i).cloneRange());
   let restored = false;
   const restoreSelection = () => {
     if (restored) return;
     restored = true;
+    if (
+      savedRanges.length === 1 &&
+      anchorNode &&
+      focusNode &&
+      typeof sel.setBaseAndExtent === "function"
+    ) {
+      sel.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+      return;
+    }
     sel.removeAllRanges();
     for (const range of savedRanges) sel.addRange(range);
   };
