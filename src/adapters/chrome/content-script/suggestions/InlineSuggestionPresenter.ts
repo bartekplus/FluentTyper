@@ -45,7 +45,7 @@ export class InlineSuggestionPresenter {
     enabled: boolean;
     entry: SuggestionEntry;
     resolveMentionToken: (beforeCursor: string) => { token: string; start: number };
-    resolveTrailingToken?: (afterCursor: string) => string;
+    resolveTrailingToken?: (afterCursor: string, mentionText?: string) => string;
   }): void {
     const suggestion = enabled ? entry.inlineSuggestion : null;
     if (!suggestion) {
@@ -106,7 +106,9 @@ export class InlineSuggestionPresenter {
       });
     // Acceptance consumes the trailing word chars under the caret, so hide
     // them in the preview to match the post-acceptance rendering.
-    const trailingTokenText = isMidText ? (resolveTrailingToken?.(snapshot.afterCursor) ?? "") : "";
+    const trailingTokenText = isMidText
+      ? (resolveTrailingToken?.(snapshot.afterCursor, mentionText) ?? "")
+      : "";
 
     let ghost: HTMLDivElement | null;
     if (useMirror && TextTargetAdapter.isCodeMirrorInput(entry.elem)) {

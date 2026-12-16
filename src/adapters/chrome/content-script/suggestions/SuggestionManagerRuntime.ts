@@ -136,6 +136,7 @@ export class SuggestionManagerRuntime {
       canPredict: (entry) => this.getSession(entry.id)?.refreshInteraction() ?? false,
       lang: this.lang,
       minWordLengthToPredict: options.minWordLengthToPredict,
+      emojiSuggestions: options.emojiSuggestions,
     });
     this.telemetry = options.telemetry ?? new SuggestionTelemetryService();
     this.personalization = options.personalization ?? new SuggestionPersonalizationService();
@@ -910,8 +911,8 @@ export class SuggestionManagerRuntime {
           ),
           // Mirror acceptance's trailing-token scan so the mid-text preview
           // hides the characters that acceptance will replace.
-          resolveTrailingToken: (afterCursor: string) =>
-            this.textEditService.findTrailingToken(afterCursor),
+          resolveTrailingToken: (afterCursor: string, mentionText?: string) =>
+            this.textEditService.findTrailingToken(afterCursor, mentionText),
         }),
       recordSuggestionShown: (context) => this.telemetry.recordSuggestionShown(context),
       recordSuggestionAccepted: (context) => this.telemetry.recordSuggestionAccepted(context),

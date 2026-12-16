@@ -22,7 +22,12 @@ import { normalizeNumSuggestions } from "@core/domain/siteProfiles";
 import { SPACING_RULES, Spacing } from "@core/domain/spacingRules";
 import { rankPersonalizedCandidates } from "@core/domain/personalization/PersonalizationRanker";
 import type { PersonalizationRankingSnapshot } from "@core/domain/personalization/types";
-import { matchEmoji } from "@core/domain/emojiSuggestions";
+import {
+  extractEmojiShortcode,
+  extractEmojiShortcodeSuffix,
+  matchEmoji,
+  matchEmojiShortcode,
+} from "@core/domain/emojiSuggestions";
 const SUGGESTION_COUNT = 5;
 // Common words match many emoji ("love" -> 39); a short list keeps words visible.
 const MAX_EMOJI_SUGGESTIONS = 2;
@@ -168,6 +173,8 @@ export interface PresagePredictionContext {
    * replacement both see it: "(ad" -> "ad". Empty after a space.
    */
   snippetToken: string;
+  /** Lowercased query after a leading ":" when explicit emoji-only mode applies (#536). */
+  emojiShortcodeQuery?: string;
 }
 
 type TemplateResolver = (fullVarName: string) => Promise<string | undefined>;
@@ -341,9 +348,32 @@ export class PresageHandler {
     tabId?: number,
     afterCursorTokenSuffix?: string,
     suppressAutoCapitalize = false,
+    suppressEmojiShortcode = false,
   ): PresagePredictionContext {
     const effectiveNumSuggestions =
       normalizeNumSuggestions(numSuggestionsOverride) ?? this.numSuggestions;
+    if (this.emojiSuggestions && !suppressEmojiShortcode) {
+      const shortcode = extractEmojiShortcode(text);
+      if (shortcode) {
+        const suffix = afterCursorTokenSuffix
+          ? extractEmojiShortcodeSuffix(afterCursorTokenSuffix)
+          : "";
+        const query = `${shortcode.query}${suffix.toLocaleLowerCase()}`;
+        return {
+          text,
+          nextChar,
+          afterCursorTokenSuffix,
+          lang,
+          predictionInput: "",
+          doPrediction: effectiveNumSuggestions > 0,
+          doCapitalize: Capitalization.None,
+          effectiveNumSuggestions,
+          tabId,
+          snippetToken: query,
+          emojiShortcodeQuery: query,
+        };
+      }
+    }
     const { predictionInput, lastWord, doPrediction, doCapitalize } =
       this.predictionInputProcessor.processInput(
         text,
@@ -368,8 +398,24 @@ export class PresageHandler {
     };
   }
 
+  /** Emoji-only candidates for an explicit ":query" shortcode (#536). */
+  predictEmojiShortcode(context: PresagePredictionContext): PredictionCandidate[] {
+    if (!this.emojiSuggestions || !context.emojiShortcodeQuery) {
+      return [];
+    }
+    return matchEmojiShortcode(context.emojiShortcodeQuery, context.effectiveNumSuggestions).map(
+      ({ emoji, name }) => ({
+        text: emoji,
+        snippetShortcut: name,
+      }),
+    );
+  }
+
   /** The caller (PredictionOrchestrator) checks first that the context can predict. */
   async predictPresage(context: PresagePredictionContext): Promise<PredictionCandidate[]> {
+    if (context.emojiShortcodeQuery) {
+      return this.predictEmojiShortcode(context);
+    }
     const resolver = this.createResolver(context.lang, context.tabId);
     const rawPredictions = this.presageEngines[context.lang].predict(context.predictionInput);
     const resolved = await Promise.all(

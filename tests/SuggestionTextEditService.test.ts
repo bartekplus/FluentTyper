@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { ContentEditableAdapter } from "../src/adapters/chrome/content-script/suggestions/ContentEditableAdapter";
 import { HostEditorAdapterResolver } from "../src/adapters/chrome/content-script/suggestions/HostEditorAdapterResolver";
+import { SuggestionPredictionCoordinator } from "../src/adapters/chrome/content-script/suggestions/SuggestionPredictionCoordinator";
 import { createEditor, setCaret, setCaretAtTextOffset } from "./codeContextTestUtils";
 import {
   createCodeMirrorInput,
@@ -2086,4 +2087,47 @@ test.each(["input", "textarea"])("refuses capitalization without a native writer
   } finally {
     document.execCommand = original;
   }
+});
+
+describe("emoji shortcode acceptance (#536)", () => {
+  function createShortcodeEditService() {
+    const coordinator = new SuggestionPredictionCoordinator({
+      getPrediction: () => undefined,
+      lang: "en_US",
+      minWordLengthToPredict: 1,
+      emojiSuggestions: true,
+    });
+    return createTextEditService({
+      findMentionToken: coordinator.findMentionToken.bind(coordinator),
+      isSeparator: coordinator.isSeparator.bind(coordinator),
+    });
+  }
+
+  test("replaces :fire and mid-token :thumbs_up including the leading colon in an input", () => {
+    const service = createShortcodeEditService();
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+
+    input.value = "hello :fire";
+    input.setSelectionRange(input.value.length, input.value.length);
+    const first = service.acceptSuggestion(createSuggestionEntry({ elem: input }), "🔥 ");
+    expect(first).not.toBeNull();
+    expect(input.value).toBe("hello 🔥 ");
+
+    input.value = "hello :thumbs_up now";
+    input.setSelectionRange(10, 10);
+    const mid = service.acceptSuggestion(createSuggestionEntry({ elem: input }), "👍 ");
+    expect(mid).not.toBeNull();
+    expect(input.value).toBe("hello 👍 now");
+  });
+
+  test("replaces :fire and mid-token :thumbs_up in contenteditable", () => {
+    const service = createShortcodeEditService();
+    const editable = createEditor("hello :thumbs_up now");
+    setCaretAtTextOffset(editable, 10);
+    const accepted = service.acceptSuggestion(createSuggestionEntry({ elem: editable }), "👍 ");
+    expect(accepted).not.toBeNull();
+    expect((editable.textContent ?? "").replace(/\u00a0/g, " ")).toBe("hello 👍 now");
+  });
 });

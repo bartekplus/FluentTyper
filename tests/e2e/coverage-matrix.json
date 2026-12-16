@@ -6371,6 +6371,37 @@
           "test": "puts emoji first when asked, above an exact dictionary word"
         }
       ]
+    },
+    {
+      "id": "emoji_shortcode_suggestions",
+      "description": "Opt-in emoji suggestions offer emoji-only results after a leading ':' and replace the full ':shortcode' token without affecting code contexts",
+      "coverage": [
+        {
+          "layer": "unit",
+          "file": "tests/emojiSuggestions.test.ts",
+          "test": "returns exact shortcode first and fills up to the limit"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/PresageHandler.emoji.test.ts",
+          "test": "returns emoji-only suggestions up to numSuggestions when token starts with :"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionPredictionCoordinator.test.ts",
+          "test": "includes leading colon and underscores in mention token only when enabled"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionPredictionCoordinator.test.ts",
+          "test": "suppresses :shortcode requests inside code contexts"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/GoogleDocsModel.test.ts",
+          "test": "replaces an emoji shortcode including its leading colon and underscore suffix (#536)"
+        }
+      ]
     }
   ]
 }

@@ -97,3 +97,66 @@ describe("PresageHandler emoji suggestions (#504)", () => {
     expect(predictions).toContain("🔥");
   });
 });
+
+describe("PresageHandler :shortcode emoji-only suggestions (#536)", () => {
+  test("returns emoji-only suggestions up to numSuggestions when token starts with :", async () => {
+    mod.PresageCallback.predictions = ["fire", "fireplace", "firewall"];
+    const { predictions, snippetShortcuts } = await predict("hello :fire", {
+      numSuggestions: 5,
+      textExpansions: [["fire", "Do not expand"]] as unknown as Array<[string, object]>,
+    });
+    expect(predictions).toHaveLength(5);
+    expect(predictions[0]).toBe("🔥");
+    expect(predictions).not.toContain("fire");
+    expect(predictions).not.toContain("Do not expand");
+    expect(snippetShortcuts?.[0]).toBe("fire");
+  });
+
+  test("returns nothing when emojiSuggestions is off or shortcode mode is suppressed", async () => {
+    mod.PresageCallback.predictions = ["fire"];
+    await expect(predict("hello :fire", { emojiSuggestions: false })).resolves.toEqual({
+      predictions: [],
+    });
+
+    const handler = new PresageHandler(mod);
+    handler.setConfig(predictionConfig({ emojiSuggestions: true }));
+    await expect(
+      runPrediction(handler, "hello :fire", "", "en_US", { suppressEmojiShortcode: true }),
+    ).resolves.toEqual({ predictions: [] });
+  });
+
+  test("supports underscores, +1/-1 aliases, and mid-token suffixes", async () => {
+    const thumbsPrefix = await predict(":thumbs_", { numSuggestions: 2 });
+    expect(thumbsPrefix.predictions).toEqual(["👍", "👎"]);
+
+    const plusOne = await predict(":+1", { numSuggestions: 2 });
+    expect(plusOne.predictions).toEqual(["👍"]);
+
+    const handler = new PresageHandler(mod);
+    handler.setConfig(predictionConfig({ emojiSuggestions: true }));
+    const midToken = await runPrediction(handler, ":thu", "m", "en_US", undefined, "mbs_up");
+    expect(midToken.predictions).toEqual(["👍"]);
+  });
+
+  test("respects insertSpaceAfterAutocomplete and ignores autoCapitalize", async () => {
+    const { predictions } = await predict(":fire", {
+      numSuggestions: 2,
+      insertSpaceAfterAutocomplete: true,
+      autoCapitalize: true,
+    });
+    expect(predictions[0]).toBe("🔥 ");
+  });
+
+  test("does not trigger for bare :, 1-char tokens, or mid-word colons", async () => {
+    for (const input of [":", "hello :", "hello :f", "hello :D", "Note:fire", "12:30", "std::ok"]) {
+      await expect(predict(input)).resolves.toEqual({ predictions: [] });
+    }
+  });
+
+  test("works in non-English and textExpander languages", async () => {
+    const pl = await predict(":fire", { numSuggestions: 3 }, "pl_PL");
+    expect(pl.predictions[0]).toBe("🔥");
+    const te = await predict(":fire", { numSuggestions: 3 }, "textExpander");
+    expect(te.predictions[0]).toBe("🔥");
+  });
+});

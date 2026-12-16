@@ -435,6 +435,9 @@ export class MessageRouter {
     if (request.context.suppressAutoCapitalize === true) {
       configOverride = { ...configOverride, suppressAutoCapitalize: true };
     }
+    if (domainSettings.codeMode || request.context.suppressEmojiShortcode === true) {
+      configOverride = { ...configOverride, suppressEmojiShortcode: true };
+    }
 
     await rethrowAs(
       () => worker.runPrediction(predictRequest, configOverride),

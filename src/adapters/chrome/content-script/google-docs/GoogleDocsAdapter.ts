@@ -252,6 +252,7 @@ export class GoogleDocsAdapter {
     this.prediction = new SuggestionPredictionCoordinator({
       lang: options.lang,
       minWordLengthToPredict: options.minWordLengthToPredict,
+      emojiSuggestions: options.emojiSuggestions,
       getPrediction: (context) => {
         if (!this.snapshot || this.disposed || this.applying || this.composing) return;
         this.requested = { id: context.requestId, snapshot: this.snapshot };

@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { matchEmoji } from "../src/core/domain/emojiSuggestions";
+import {
+  extractEmojiShortcode,
+  extractEmojiShortcodeSuffix,
+  matchEmoji,
+  matchEmojiShortcode,
+} from "../src/core/domain/emojiSuggestions";
 
 const emojiFor = (token: string, limit = 2, prefix = true) =>
   matchEmoji(token, limit, prefix).map(({ emoji }) => emoji);
+
+const shortcodeEmojiFor = (query: string, limit = 5) =>
+  matchEmojiShortcode(query, limit).map(({ emoji }) => emoji);
 
 describe("matchEmoji (#504)", () => {
   test("a word of the emoji name matches: joy -> face with tears of joy", () => {
@@ -51,5 +59,80 @@ describe("matchEmoji (#504)", () => {
 
   test("never returns more than the limit", () => {
     expect(emojiFor("face", 2)).toHaveLength(2);
+  });
+});
+
+describe("extractEmojiShortcode (#536)", () => {
+  test.each([
+    [":fire", { token: ":fire", query: "fire", start: 0 }],
+    ["hello :fire", { token: ":fire", query: "fire", start: 6 }],
+    ["hello\n:fire", { token: ":fire", query: "fire", start: 6 }],
+    ["\u200B:fire", { token: ":fire", query: "fire", start: 1 }],
+    ["hello :thumbs_up", { token: ":thumbs_up", query: "thumbs_up", start: 6 }],
+    ["hello :thumbs_", { token: ":thumbs_", query: "thumbs_", start: 6 }],
+    ["hello :+1", { token: ":+1", query: "+1", start: 6 }],
+    ["hello :-1", { token: ":-1", query: "-1", start: 6 }],
+    ["hello :x-ray", { token: ":x-ray", query: "x-ray", start: 6 }],
+    ["hello :FIRE", { token: ":FIRE", query: "fire", start: 6 }],
+  ])("extracts %p as %o", (input, expected) => {
+    expect(extractEmojiShortcode(input)).toEqual(expected);
+  });
+
+  test.each([
+    ":",
+    "hello :",
+    "hello :f",
+    "hello :D",
+    "hello :)",
+    "hello :-)",
+    "Note:fire",
+    "http://example.com",
+    "localhost:3000",
+    "12:30",
+    "std::vector",
+    "a:hover",
+    ":fire:",
+    "hello :fire ",
+  ])("ignores non-shortcode input %p", (input) => {
+    expect(extractEmojiShortcode(input)).toBeNull();
+  });
+
+  test("extracts trailing shortcode characters after the caret", () => {
+    expect(extractEmojiShortcodeSuffix("mbs_up rest")).toBe("mbs_up");
+    expect(extractEmojiShortcodeSuffix(" rest")).toBe("");
+    expect(extractEmojiShortcodeSuffix("up!")).toBe("up");
+  });
+});
+
+describe("matchEmojiShortcode (#536)", () => {
+  test("returns exact shortcode first and fills up to the limit", () => {
+    const matches = shortcodeEmojiFor("fire", 5);
+    expect(matches).toHaveLength(5);
+    expect(matches[0]).toBe("🔥");
+  });
+
+  test("matches underscore shortcodes and prefixes", () => {
+    expect(shortcodeEmojiFor("thumbs_up", 1)).toEqual(["👍"]);
+    expect(shortcodeEmojiFor("thumbs_", 2)).toEqual(["👍", "👎"]);
+    expect(shortcodeEmojiFor("face_with", 3)).toHaveLength(3);
+  });
+
+  test("matches +1, -1, and hyphenated names", () => {
+    expect(shortcodeEmojiFor("+1", 1)).toEqual(["👍"]);
+    expect(shortcodeEmojiFor("-1", 1)).toEqual(["👎"]);
+    expect(shortcodeEmojiFor("x-ray", 1)).toEqual(["🩻"]);
+  });
+
+  test("matches 2-character prefixes without country-code flags or :XD emoticons", () => {
+    const thMatches = shortcodeEmojiFor("th", 5);
+    expect(thMatches).toContain("👍");
+    expect(thMatches).not.toContain("🇹🇭");
+    expect(shortcodeEmojiFor("xd", 5)).toEqual([]);
+  });
+
+  test("returns nothing for empty, 1-char, or zero-limit queries", () => {
+    expect(shortcodeEmojiFor("", 5)).toEqual([]);
+    expect(shortcodeEmojiFor("f", 5)).toEqual([]);
+    expect(shortcodeEmojiFor("fire", 0)).toEqual([]);
   });
 });

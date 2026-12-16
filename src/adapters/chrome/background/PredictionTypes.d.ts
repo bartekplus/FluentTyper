@@ -39,6 +39,8 @@ export interface PredictionConfigOverride {
   numSuggestions?: number;
   /** Disable automatic sentence casing for this request without changing shared config. */
   suppressAutoCapitalize?: boolean;
+  /** Suppress ":shortcode" emoji-only predictions (e.g. code mode or code block). */
+  suppressEmojiShortcode?: boolean;
 }
 
 export interface PredictionRunConfig extends PredictionConfigOverride {
