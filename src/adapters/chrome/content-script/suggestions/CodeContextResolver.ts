@@ -1,5 +1,6 @@
 import { composedParent } from "@core/application/dom-utils";
 import { isGutenbergField } from "./GutenbergEnvironment";
+import { readSelectionRangeLike } from "./ShadowSelection";
 
 /** Only semantic markup and verified editing-DOM markers belong here. */
 const CODE_CONTEXT =
@@ -12,9 +13,6 @@ const NON_PROSE_FIELD = `[aria-readonly="true"], ${NON_WRITING_CONTROL}`;
 const NON_PROSE_CONTEXT = `[contenteditable="false"], ${NON_PROSE_FIELD}`;
 
 export type CodeContext = "prose" | "code" | "protected" | "unknown";
-
-type SelectionRange = Pick<Range, "startContainer" | "startOffset" | "endContainer" | "endOffset">;
-type ScopedSelectionRoot = ShadowRoot & { getSelection?: () => Selection | null };
 
 /** Formatting and picker controls are never writing fields, including inside shadow roots. */
 export function isNonWritingControl(element: HTMLElement): boolean {
@@ -78,27 +76,6 @@ export function ancestorContext(node: Node, stopAt?: Node): CodeContext | null {
   return code ? "code" : null;
 }
 
-function readSelectionRange(element: HTMLElement): SelectionRange | null {
-  const docSelection = element.ownerDocument.getSelection();
-  if (!docSelection) return null;
-
-  const roots: ShadowRoot[] = [];
-  let root = element.getRootNode();
-  while (root.nodeType === 11 && "host" in root) {
-    const shadowRoot = root as ShadowRoot;
-    roots.push(shadowRoot);
-    root = shadowRoot.host.getRootNode();
-  }
-
-  if (roots.length > 0 && typeof docSelection.getComposedRanges === "function") {
-    const ranges = docSelection.getComposedRanges({ shadowRoots: roots });
-    return ranges.length === 1 ? ranges[0] : null;
-  }
-
-  const selection = (roots[0] as ScopedSelectionRoot | undefined)?.getSelection?.() ?? docSelection;
-  return selection.rangeCount === 1 ? selection.getRangeAt(0) : null;
-}
-
 function boundaryContext(node: Node | undefined, atEnd: boolean): CodeContext | null {
   if (!node) return null;
   // Inspect only the adjacent boundary, not every descendant of a paragraph.
@@ -125,7 +102,7 @@ export function resolveCodeContext(element: HTMLElement): CodeContext {
   if (!element.isContentEditable) return "unknown";
 
   try {
-    const range = readSelectionRange(element);
+    const range = readSelectionRangeLike(element, { singleRangeOnly: true });
     if (
       !range ||
       range.startContainer !== range.endContainer ||

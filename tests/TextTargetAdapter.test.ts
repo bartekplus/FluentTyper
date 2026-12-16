@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { TextTargetAdapter } from "../src/adapters/chrome/content-script/suggestions/TextTargetAdapter";
+import { createEditor, withProperty } from "./codeContextTestUtils";
 import { createCodeMirrorInput } from "./suggestionTestUtils";
 
 describe("TextTargetAdapter", () => {
@@ -171,6 +172,60 @@ describe("TextTargetAdapter", () => {
       textarea.selectionStart = 0;
       textarea.selectionEnd = 5;
       expect(TextTargetAdapter.hasCollapsedSelection(textarea)).toBe(false);
+    });
+
+    test("reads composed shadow selection for contenteditable inside an open shadow root", () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const shadow = host.attachShadow({ mode: "open" });
+      const editable = createEditor("<p>hello world</p>");
+      shadow.append(editable);
+      const textNode = editable.firstElementChild!.firstChild!;
+      const selection = document.getSelection()!;
+      // Simulate Chrome's retargeted getRangeAt(0) pointing to the shadow host
+      // while getComposedRanges returns the real range inside the shadow tree.
+      const hostRange = document.createRange();
+      hostRange.selectNode(host);
+      let composedRange = {
+        startContainer: textNode,
+        startOffset: 5,
+        endContainer: textNode,
+        endOffset: 5,
+      };
+      try {
+        withProperty(selection, "rangeCount", 1, () => {
+          withProperty(
+            selection,
+            "getRangeAt",
+            () => hostRange,
+            () => {
+              withProperty(
+                selection,
+                "getComposedRanges",
+                () => [composedRange],
+                () => {
+                  expect(TextTargetAdapter.snapshot(editable)).toEqual({
+                    beforeCursor: "hello",
+                    afterCursor: " world",
+                    cursorOffset: 5,
+                  });
+                  expect(TextTargetAdapter.hasCollapsedSelection(editable)).toBe(true);
+
+                  composedRange = {
+                    startContainer: textNode,
+                    startOffset: 0,
+                    endContainer: textNode,
+                    endOffset: 5,
+                  };
+                  expect(TextTargetAdapter.hasCollapsedSelection(editable)).toBe(false);
+                },
+              );
+            },
+          );
+        });
+      } finally {
+        host.remove();
+      }
     });
   });
 });

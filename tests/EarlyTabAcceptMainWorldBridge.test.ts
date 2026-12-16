@@ -1,5 +1,6 @@
 import { createEditor, setCaret } from "./codeContextTestUtils";
 import { afterEach, beforeEach, describe, expect, jest, test, type Mock } from "bun:test";
+import { installMainWorldStartController } from "../src/adapters/chrome/content-script/MainWorldStartController";
 import {
   EARLY_TAB_ACCEPT_BRIDGE_TARGET_ATTR,
   EARLY_TAB_ACCEPT_ENTRY_ID_ATTR,
@@ -7,6 +8,10 @@ import {
   EARLY_TAB_ACCEPT_MESSAGE_TYPE,
   EARLY_TAB_ACCEPT_VISIBLE_ATTR,
 } from "../src/adapters/chrome/content-script/suggestions/EarlyTabAcceptBridgeProtocol";
+import {
+  HOST_EDITOR_ENABLED_ATTR,
+  HOST_EDITOR_ENABLED_EVENT,
+} from "../src/adapters/chrome/content-script/suggestions/HostEditorBridgeProtocol";
 import {
   installEarlyTabAcceptMainWorldBridge,
   uninstallEarlyTabAcceptMainWorldBridge,
@@ -197,5 +202,185 @@ describe("EarlyTabAcceptMainWorldBridge", () => {
     document.body.append(createMenu("context"));
     setCaret(root.lastElementChild!.firstChild!);
     expect(pressTab(root).defaultPrevented).toBe(false);
+  });
+
+  test("falls back to the deep active element inside an open shadow root", () => {
+    const host = document.createElement("div");
+    document.body.append(host, createMenu("shadow"));
+    const shadow = host.attachShadow({ mode: "open" });
+    const editable = bridgeTarget("shadow", {}, createEditor("<p>hel</p>")) as HTMLElement;
+    editable.tabIndex = 0;
+    shadow.append(editable);
+    editable.focus();
+
+    // Dispatch from an unrelated element so composedPath does not contain the shadow target.
+    const keydown = pressTab(document.body);
+
+    expect(postMessageSpy).toHaveBeenCalledWith(acceptRequest("shadow"), "*");
+    expect(keydown.defaultPrevented).toBe(true);
+    host.remove();
+  });
+});
+
+describe("MainWorldStartController", () => {
+  test("preserves HOST_EDITOR_ENABLED_EVENT across document.open before and after enable", () => {
+    const doc = document.implementation.createHTMLDocument("frame");
+    const listeners = new Set<EventListenerOrEventListenerObject>();
+    const origAdd = doc.addEventListener.bind(doc);
+    const origRemove = doc.removeEventListener.bind(doc);
+    doc.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === HOST_EDITOR_ENABLED_EVENT) listeners.add(listener);
+      return origAdd(type, listener, options);
+    }) as typeof doc.addEventListener;
+    doc.removeEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | EventListenerOptions,
+    ) => {
+      if (type === HOST_EDITOR_ENABLED_EVENT) listeners.delete(listener);
+      return origRemove(type, listener, options);
+    }) as typeof doc.removeEventListener;
+    // Simulate browser document.open(): clear every listener registered on the document.
+    doc.open = (() => {
+      for (const listener of [...listeners]) {
+        origRemove(HOST_EDITOR_ENABLED_EVENT, listener);
+      }
+      listeners.clear();
+      return doc;
+    }) as typeof doc.open;
+
+    const stopDocs = jest.fn();
+    const stopWord = jest.fn();
+    const deps = {
+      prepareGoogleDocsAnnotation: jest.fn(),
+      installEarlyTabAcceptMainWorldBridge: jest.fn(),
+      uninstallEarlyTabAcceptMainWorldBridge: jest.fn(),
+      installGoogleDocsMainWorld: jest.fn(() => stopDocs),
+      installWordReviewMainWorld: jest.fn(() => stopWord),
+    };
+
+    const dispose = installMainWorldStartController(doc, deps);
+    try {
+      const dispatchEnabled = (enabled: boolean) => {
+        doc.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, String(enabled));
+        doc.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+        doc.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+      };
+
+      // 1. document.open() BEFORE first enable must not lose the enable listener.
+      doc.open();
+      dispatchEnabled(true);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(1);
+      expect(deps.installWordReviewMainWorld).toHaveBeenCalledTimes(1);
+
+      // 2. document.open() AFTER enable tears down active bridges and stays ready to re-enable.
+      doc.open();
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(2);
+      expect(stopWord).toHaveBeenCalledTimes(1);
+
+      dispatchEnabled(true);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(2);
+      expect(deps.installWordReviewMainWorld).toHaveBeenCalledTimes(2);
+
+      // 3. Disabling after document.open() still tears down cleanly.
+      dispatchEnabled(false);
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(3);
+      expect(stopWord).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  test("preserves the caller document when a saved document.open is called on another document", () => {
+    const parentDoc = document.implementation.createHTMLDocument("parent");
+    const iframeDoc = document.implementation.createHTMLDocument("iframe");
+    const parentRootBefore = parentDoc.documentElement;
+    const iframeRootBefore = iframeDoc.documentElement;
+    parentDoc.body.textContent = "parent unsaved draft";
+    iframeDoc.body.textContent = "old iframe";
+
+    const openedTargets: Document[] = [];
+    const nativeOpen = function (this: Document) {
+      openedTargets.push(this);
+      const nextRoot = this.createElement("html");
+      const nextBody = this.createElement("body");
+      nextBody.textContent = "rewritten";
+      nextRoot.append(this.createElement("head"), nextBody);
+      this.replaceChild(nextRoot, this.documentElement);
+      return this;
+    };
+    parentDoc.open = nativeOpen as typeof parentDoc.open;
+
+    const stopWord = jest.fn();
+    const deps = {
+      prepareGoogleDocsAnnotation: jest.fn(),
+      installEarlyTabAcceptMainWorldBridge: jest.fn(),
+      uninstallEarlyTabAcceptMainWorldBridge: jest.fn(),
+      installGoogleDocsMainWorld: jest.fn(() => jest.fn()),
+      installWordReviewMainWorld: jest.fn(() => stopWord),
+    };
+
+    const dispose = installMainWorldStartController(parentDoc, deps);
+    try {
+      // Save document.open before document_end, then enable the parent bridges.
+      const savedOpen = Reflect.get(parentDoc, "open") as (this: Document) => Document;
+      parentDoc.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "true");
+      parentDoc.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+      parentDoc.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(1);
+
+      const returned = Reflect.apply(savedOpen, iframeDoc, []);
+      expect(returned).toBe(iframeDoc);
+      expect(openedTargets).toEqual([iframeDoc]);
+      // Parent root stays intact and active bridges are not torn down.
+      expect(parentDoc.documentElement).toBe(parentRootBefore);
+      expect(parentDoc.body.textContent).toBe("parent unsaved draft");
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).not.toHaveBeenCalled();
+      expect(stopWord).not.toHaveBeenCalled();
+      // Target iframe root was rewritten.
+      expect(iframeDoc.documentElement).not.toBe(iframeRootBefore);
+      expect(iframeDoc.body.textContent).toBe("rewritten");
+    } finally {
+      dispose();
+    }
+  });
+
+  test("skips teardown for the three-argument document.open popup overload", () => {
+    const doc = document.implementation.createHTMLDocument("popup-caller");
+    const rootBefore = doc.documentElement;
+    const fakePopup = { close: jest.fn() } as unknown as Window;
+    const nativeOpen = jest.fn(function (this: Document, ...args: unknown[]) {
+      return args.length >= 3 ? fakePopup : this;
+    });
+    doc.open = nativeOpen as unknown as typeof doc.open;
+
+    const stopWord = jest.fn();
+    const deps = {
+      prepareGoogleDocsAnnotation: jest.fn(),
+      installEarlyTabAcceptMainWorldBridge: jest.fn(),
+      uninstallEarlyTabAcceptMainWorldBridge: jest.fn(),
+      installGoogleDocsMainWorld: jest.fn(() => jest.fn()),
+      installWordReviewMainWorld: jest.fn(() => stopWord),
+    };
+
+    const dispose = installMainWorldStartController(doc, deps);
+    try {
+      doc.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "true");
+      doc.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+      doc.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(1);
+
+      const popup = doc.open("about:blank", "_blank", "width=340,height=340");
+      expect(popup).toBe(fakePopup);
+      expect(doc.documentElement).toBe(rootBefore);
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).not.toHaveBeenCalled();
+      expect(stopWord).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
   });
 });

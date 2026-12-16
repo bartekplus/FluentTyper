@@ -1,3 +1,4 @@
+import { getDeepActiveElement } from "@core/application/dom-utils";
 import { isNonWritingControl, isWordInputProxy, resolveCodeContext } from "./CodeContextResolver";
 import { hasActiveAutocompletePopup } from "./NativeAutocompleteConflictDetector";
 import { isCredentialField, isLockedField } from "./FieldEligibility";
@@ -54,7 +55,7 @@ function resolveManagedSuggestionTarget(event: KeyboardEvent, doc: Document): HT
     return match;
   }
 
-  const activeElement = gutenbergSelectedField(doc.activeElement);
+  const activeElement = gutenbergSelectedField(getDeepActiveElement(doc));
   return activeElement instanceof HTMLElement
     ? findManagedSuggestionTarget(activeElement, doc)
     : null;

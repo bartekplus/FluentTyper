@@ -1,5 +1,9 @@
 import { InjectedHostEditorPageBridge } from "./HostEditorPageBridge";
-import { rangeInsideTarget } from "./TextTargetAdapter";
+import {
+  resolveSelectionRange,
+  setCollapsedSelection,
+  setSelectionEndpoints,
+} from "./ShadowSelection";
 import { NON_PROSEMIRROR_MODEL_EDITOR_SELECTOR } from "./EditorCapabilities";
 import { DOM_EDITOR_SELECTOR } from "./ReviewDomEditors";
 import { isGutenbergField, isGutenbergContainer } from "./GutenbergEnvironment";
@@ -208,18 +212,20 @@ export class ContentEditableAdapter {
     )
       return refused;
 
-    const range = document.createRange();
+    const range = elem.ownerDocument.createRange();
     range.setStart(startPosition.container, startPosition.offset);
     range.setEnd(endPosition.container, endPosition.offset);
 
-    const selection = window.getSelection();
-    if (selection) {
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
+    setSelectionEndpoints(
+      elem,
+      startPosition.container,
+      startPosition.offset,
+      endPosition.container,
+      endPosition.offset,
+    );
 
     const selectsReplacementRange = () => {
-      const selected = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      const selected = this.resolveSelectionRangeWithinElement(elem);
       return (
         !!selected &&
         selected.startContainer === startPosition.container &&
@@ -230,25 +236,16 @@ export class ContentEditableAdapter {
     };
 
     const restoreSelection = () => {
-      if (
-        !selection ||
-        !selectionAnchors ||
-        elem.textContent !== beforeEditorText ||
-        !selectsReplacementRange()
-      )
+      if (!selectionAnchors || elem.textContent !== beforeEditorText || !selectsReplacementRange())
         return;
       try {
-        const restored = document.createRange();
-        restored.setStart(
+        setSelectionEndpoints(
+          elem,
           selectionAnchors.startPosition.container,
           selectionAnchors.startPosition.offset,
-        );
-        restored.setEnd(
           selectionAnchors.endPosition.container,
           selectionAnchors.endPosition.offset,
         );
-        selection.removeAllRanges();
-        selection.addRange(restored);
       } catch {
         /* A host rerender owns the new selection. */
       }
@@ -355,7 +352,7 @@ export class ContentEditableAdapter {
       if (verified()) {
         const caretAtLineStart = cursorAfter === lineStart ? lineStartPosition() : null;
         if (caretAtLineStart)
-          window.getSelection()?.collapse(caretAtLineStart.container, caretAtLineStart.offset);
+          setCollapsedSelection(elem, caretAtLineStart.container, caretAtLineStart.offset);
         else this.setCaret(editScope, cursorAfter);
       }
       // Notion reads the DOM into its model on input, but can revert it later.
@@ -853,15 +850,16 @@ export class ContentEditableAdapter {
 
   /** Returns whether execCommand mutated the DOM. */
   private tryNativeReplacement(elem: HTMLElement, replacementText: string): boolean {
+    const doc = elem.ownerDocument;
     const beforeText = elem.textContent ?? "";
     const commandResult = this.runExecCommand(() =>
-      document.execCommand("insertText", false, replacementText),
+      doc.execCommand("insertText", false, replacementText),
     );
     return (
       (elem.textContent ?? "") !== beforeText ||
       (!commandResult &&
         replacementText.length === 0 &&
-        this.runExecCommand(() => document.execCommand("delete", false)) &&
+        this.runExecCommand(() => doc.execCommand("delete", false)) &&
         (elem.textContent ?? "") !== beforeText)
     );
   }
@@ -889,18 +887,8 @@ export class ContentEditableAdapter {
   }
 
   public setCaret(elem: HTMLElement, cursorOffset: number): void {
-    const selection = window.getSelection();
-    if (!selection) {
-      return;
-    }
-
     const position = this.resolveContentEditablePosition(elem, cursorOffset);
-    const range = document.createRange();
-    range.setStart(position.container, position.offset);
-    range.collapse(true);
-
-    selection.removeAllRanges();
-    selection.addRange(range);
+    setCollapsedSelection(elem, position.container, position.offset);
   }
 
   private resolveContentEditablePosition(
@@ -986,13 +974,7 @@ export class ContentEditableAdapter {
   }
 
   private resolveSelectionRangeWithinElement(elem: HTMLElement): Range | null {
-    const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0) {
-      return null;
-    }
-
-    const range = selection.getRangeAt(0);
-    return rangeInsideTarget(range, elem) ? range : null;
+    return resolveSelectionRange(elem);
   }
 
   private resolveWithinTextNodes(

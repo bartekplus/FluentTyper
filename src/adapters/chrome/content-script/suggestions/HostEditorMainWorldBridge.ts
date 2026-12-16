@@ -510,16 +510,22 @@ export function installHostEditorMainWorldBridge(doc: Document = document): void
     listeners.push([type, listener, capture]);
     doc.addEventListener(type, listener, capture);
   };
-  const open = doc.open.bind(doc) as (...values: unknown[]) => unknown;
-  doc.open = function (...args: unknown[]) {
-    const result = open(...args);
-    // The observation listeners are gone too: the bridge waits to be enabled again.
-    enabled = false;
-    setProseMirrorObservationEnabled(false);
-    for (const [type, listener, capture] of listeners)
-      doc.addEventListener(type, listener, capture);
-    return result;
-  } as typeof doc.open;
+  const originalOpen = Reflect.get(doc, "open") as ((...values: unknown[]) => unknown) | undefined;
+  if (typeof originalOpen === "function") {
+    doc.open = function (this: unknown, ...args: unknown[]) {
+      const result = Reflect.apply(originalOpen, this, args);
+      // Only reset when this call actually rewrote `doc` itself (not
+      // `open.call(otherDoc)` or the 3-argument popup overload).
+      if (this === doc && args.length < 3 && result === doc) {
+        // The observation listeners are gone too: the bridge waits to be enabled again.
+        enabled = false;
+        setProseMirrorObservationEnabled(false);
+        for (const [type, listener, capture] of listeners)
+          doc.addEventListener(type, listener, capture);
+      }
+      return result;
+    } as typeof doc.open;
+  }
   // Always on: a composition that starts while the bridge is off must still block writes.
   listen("compositionstart", recordComposition, true);
   listen("compositionend", recordComposition, true);

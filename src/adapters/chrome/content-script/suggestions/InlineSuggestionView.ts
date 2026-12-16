@@ -1,5 +1,6 @@
 import { RTL_LETTER_REGEX, stripIgnoredWordChars } from "@core/domain/lang";
 import { closestBlock, isBlockNode } from "./ContentEditableAdapter";
+import { resolveSelectionRange } from "./ShadowSelection";
 import { TextTargetAdapter } from "./TextTargetAdapter";
 
 const ENTRY_ID_ATTR = "data-ft-suggestion-entry-id";
@@ -168,8 +169,9 @@ export class InlineSuggestionView {
     if (!run) {
       return false;
     }
-    const styleTarget = InlineSuggestionView.resolveCaretElement(target, doc) ?? target;
-    return (window.getComputedStyle(styleTarget).direction === "rtl" ? "rtl" : "ltr") !== run;
+    const styleTarget = InlineSuggestionView.resolveCaretElement(target) ?? target;
+    const view = doc.defaultView ?? window;
+    return (view.getComputedStyle(styleTarget).direction === "rtl" ? "rtl" : "ltr") !== run;
   }
 
   static render({
@@ -190,7 +192,7 @@ export class InlineSuggestionView {
     const ghost = InlineSuggestionView.createOverlay(doc, entryId);
     ghost.textContent = text;
 
-    const styleTarget = InlineSuggestionView.resolveCaretElement(target, doc) ?? target;
+    const styleTarget = InlineSuggestionView.resolveCaretElement(target) ?? target;
     const computedStyle = window.getComputedStyle(styleTarget);
 
     copyStyles(ghost, computedStyle, GHOST_FONT_PROPERTIES);
@@ -372,17 +374,12 @@ export class InlineSuggestionView {
       return null;
     }
 
-    const win = doc.defaultView ?? window;
-    const selection = win.getSelection();
-    if (!selection || selection.rangeCount === 0) {
+    const range = resolveSelectionRange(target);
+    if (!range) {
       return null;
     }
 
-    const range = selection.getRangeAt(0);
-    const blockElement = selection.anchorNode ? closestBlock(selection.anchorNode, target) : null;
-    if (!blockElement) {
-      return null;
-    }
+    const blockElement = closestBlock(range.startContainer, target);
 
     const mirror = InlineSuggestionView.createOverlay(doc, entryId);
 
@@ -556,21 +553,17 @@ export class InlineSuggestionView {
    * (wrapperDiv, offset) by descending into the child block at that offset,
    * matching the logic in ContentEditableAdapter.findInnermostBlockContainingRange.
    */
-  private static resolveCaretElement(target: HTMLElement, doc: Document): HTMLElement | null {
+  private static resolveCaretElement(target: HTMLElement): HTMLElement | null {
     if (!target.isContentEditable) {
       return null;
     }
 
-    const win = doc.defaultView ?? window;
-    const selection = win.getSelection();
-    if (!selection || selection.rangeCount === 0) {
+    const range = resolveSelectionRange(target);
+    if (!range) {
       return null;
     }
 
-    const anchor = selection.anchorNode;
-    if (!anchor) {
-      return null;
-    }
+    const anchor = range.startContainer;
 
     let elem: HTMLElement | null;
 
@@ -583,8 +576,8 @@ export class InlineSuggestionView {
       // at the anchor offset so we read its styles, not the wrapper's.
       const container = anchor as HTMLElement;
       const child =
-        selection.anchorOffset < container.childNodes.length
-          ? container.childNodes[selection.anchorOffset]
+        range.startOffset < container.childNodes.length
+          ? container.childNodes[range.startOffset]
           : container.childNodes[container.childNodes.length - 1];
       if (isBlockNode(child)) {
         elem = child;

@@ -2101,6 +2101,135 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
     suiteTimeout(30000, 50000),
   );
 
+  test(
+    "Open shadow DOM contenteditable accepts suggestions by Tab, Enter and click",
+    async () => {
+      await setSettings(worker, {
+        [KEY_LANGUAGE]: "en_US",
+        [KEY_ENABLED_LANGUAGES]: SUPPORTED_PREDICTION_LANGUAGE_KEYS,
+        [KEY_MIN_WORD_LENGTH_TO_PREDICT]: 1,
+        [KEY_INLINE_SUGGESTION]: false,
+        [KEY_AUTOCOMPLETE_ON_TAB]: true,
+        [KEY_AUTOCOMPLETE_ON_ENTER]: true,
+      });
+      await setGrammarRules(worker, []);
+      await notifyConfigChange(browser, worker);
+      await gotoTestPage(page);
+      await page.evaluate(() => {
+        const host = document.createElement("div");
+        host.id = "shadow-ce-host";
+        Object.assign(host.style, {
+          position: "fixed",
+          top: "40px",
+          left: "40px",
+          width: "400px",
+          zIndex: "10",
+        });
+        const shadow = host.attachShadow({ mode: "open" });
+        const editable = document.createElement("div");
+        editable.id = "shadow-ce";
+        editable.setAttribute("contenteditable", "true");
+        Object.assign(editable.style, {
+          minHeight: "48px",
+          padding: "8px",
+          background: "#fff",
+          border: "1px solid #999",
+        });
+        const p = document.createElement("p");
+        p.appendChild(document.createElement("br"));
+        editable.appendChild(p);
+        shadow.appendChild(editable);
+        document.body.appendChild(host);
+      });
+
+      const readShadowText = () =>
+        page.evaluate(
+          () =>
+            document.querySelector("#shadow-ce-host")?.shadowRoot?.querySelector("#shadow-ce")
+              ?.textContent ?? "",
+        );
+
+      await waitUntil(
+        "shadow contenteditable attached",
+        () =>
+          page.evaluate(
+            () =>
+              document
+                .querySelector("#shadow-ce-host")
+                ?.shadowRoot?.querySelector("#shadow-ce")
+                ?.getAttribute("data-suggestion") === "true",
+          ),
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+
+      // Focus the shadow-hosted contenteditable and place caret inside its paragraph.
+      const rect = await page.evaluate(() => {
+        const el = document
+          .querySelector("#shadow-ce-host")!
+          .shadowRoot!.querySelector<HTMLElement>("#shadow-ce")!;
+        const box = el.getBoundingClientRect();
+        return { x: box.left + 12, y: box.top + 16 };
+      });
+      await page.mouse.click(rect.x, rect.y);
+
+      // 1. Tab acceptance (via early Tab bridge + shadow composed selection).
+      await page.keyboard.type("w");
+      const firstPrediction = await waitUntil(
+        "first suggestion in open shadow contenteditable",
+        async () => {
+          const text = (await getVisibleSuggestionTexts(page))[0];
+          return text && /^w\S*[ \xa0]$/i.test(text) ? text : false;
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+      await page.keyboard.press("Tab");
+      await waitUntil(
+        "Tab accepted suggestion in open shadow contenteditable",
+        async () =>
+          normalizeSuggestionText(await readShadowText()) ===
+          normalizeSuggestionText(firstPrediction),
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+
+      // 2. Enter acceptance (via SuggestionKeyboardHandler without inserting a newline).
+      await page.keyboard.type("h");
+      const secondPrediction = await waitUntil(
+        "second suggestion in open shadow contenteditable",
+        async () => {
+          const text = (await getVisibleSuggestionTexts(page))[0];
+          return text && /^h\S*[ \xa0]$/i.test(text) ? text : false;
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+      await page.keyboard.press("Enter");
+      const afterEnterExpected = `${normalizeSuggestionText(firstPrediction)} ${normalizeSuggestionText(secondPrediction)}`;
+      await waitUntil(
+        "Enter accepted suggestion in open shadow contenteditable",
+        async () => normalizeSuggestionText(await readShadowText()) === afterEnterExpected,
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+
+      // 3. Click acceptance.
+      await page.keyboard.type("t");
+      const thirdPrediction = await waitUntil(
+        "third suggestion in open shadow contenteditable",
+        async () => {
+          const text = (await getVisibleSuggestionTexts(page))[0];
+          return text && /^t\S*[ \xa0]$/i.test(text) ? text : false;
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+      await clickFirstVisibleSuggestion(page);
+      const afterClickExpected = `${afterEnterExpected} ${normalizeSuggestionText(thirdPrediction)}`;
+      await waitUntil(
+        "Click accepted suggestion in open shadow contenteditable",
+        async () => normalizeSuggestionText(await readShadowText()) === afterClickExpected,
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+    },
+    suiteTimeout(30000, 50000),
+  );
+
   async function prepareSlate(value: unknown[]) {
     await gotoTestPage(page, { enableSlate: true });
     await page.bringToFront();
@@ -11961,6 +12090,16 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
       // Puppeteer can report the rewritten frame as a new frame.
       const { surface, editable, model } = await reviewEditorFixture("ckeditor4");
       expect((await model()).text).toBe(SEED_TEXT);
+      await waitUntil(
+        "early Tab bridge installed in rewritten CKEditor 4 frame",
+        () =>
+          surface.evaluate(
+            () =>
+              (window as Window & { __ftEarlyTabAcceptBridgeInstalled?: boolean })
+                .__ftEarlyTabAcceptBridgeInstalled === true,
+          ),
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
       await placeCaretAfter(surface, editable, "dog.");
       await page.keyboard.type(" w");
       const prediction = await wPrediction(surface, "CKEditor 4 prediction after setData");
@@ -11977,6 +12116,150 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
         });
       });
       expect((await model()).runs).toEqual({ bold: ["teh"], links: ["teh"] });
+    },
+    suiteTimeout(30000, 50000),
+  );
+
+  test(
+    "Saved document.open from head rewrites a same-origin iframe without clearing the parent document",
+    async () => {
+      await gotoTestPage(page);
+      const outcome = await page.evaluate(
+        () =>
+          new Promise<{
+            returnedIsChild: boolean;
+            headSawWrapper: boolean;
+            parentRootIntact: boolean;
+            parentBodyText: string;
+            childRootReplaced: boolean;
+            childBodyText: string;
+          }>((resolve, reject) => {
+            const hostFrame = document.createElement("iframe");
+            hostFrame.srcdoc =
+              "<!doctype html><html><head><script>window.__savedHeadOpen = document.open;</script></head>" +
+              "<body><p id='parent-draft'>keep parent work</p><iframe id='child-frame'></iframe></body></html>";
+            hostFrame.addEventListener("load", () => {
+              try {
+                const parentWin = hostFrame.contentWindow as
+                  | (Window & {
+                      Document: typeof Document;
+                      __savedHeadOpen?: (this: Document) => Document;
+                    })
+                  | null;
+                const parentDoc = hostFrame.contentDocument;
+                const childFrame = parentDoc?.getElementById(
+                  "child-frame",
+                ) as HTMLIFrameElement | null;
+                const childDoc = childFrame?.contentDocument;
+                if (!parentWin?.__savedHeadOpen || !parentDoc || !childDoc) {
+                  reject(new Error("Missing nested frame documents or saved document.open"));
+                  return;
+                }
+                const parentRootBefore = parentDoc.documentElement;
+                const childRootBefore = childDoc.documentElement;
+                const returned = Reflect.apply(parentWin.__savedHeadOpen, childDoc, []);
+                childDoc.write("<!doctype html><html><body><p>rewritten child</p></body></html>");
+                childDoc.close();
+                resolve({
+                  returnedIsChild: returned === childDoc,
+                  headSawWrapper: parentWin.__savedHeadOpen !== parentWin.Document.prototype.open,
+                  parentRootIntact: parentDoc.documentElement === parentRootBefore,
+                  parentBodyText: parentDoc.getElementById("parent-draft")?.textContent ?? "",
+                  childRootReplaced: childDoc.documentElement !== childRootBefore,
+                  childBodyText: childDoc.body?.textContent ?? "",
+                });
+              } catch (error) {
+                reject(error instanceof Error ? error : new Error(String(error)));
+              } finally {
+                hostFrame.remove();
+              }
+            });
+            document.body.appendChild(hostFrame);
+          }),
+      );
+
+      expect(outcome).toEqual({
+        returnedIsChild: true,
+        headSawWrapper: true,
+        parentRootIntact: true,
+        parentBodyText: "keep parent work",
+        childRootReplaced: true,
+        childBodyText: "rewritten child",
+      });
+    },
+    suiteTimeout(30000, 50000),
+  );
+
+  test(
+    "Three-argument document.open popup call keeps early Tab acceptance active",
+    async () => {
+      await setSettings(worker, {
+        [KEY_LANGUAGE]: "en_US",
+        [KEY_ENABLED_LANGUAGES]: SUPPORTED_PREDICTION_LANGUAGE_KEYS,
+        [KEY_MIN_WORD_LENGTH_TO_PREDICT]: 1,
+        [KEY_INLINE_SUGGESTION]: false,
+        [KEY_AUTOCOMPLETE_ON_TAB]: true,
+      });
+      await setGrammarRules(worker, []);
+      await notifyConfigChange(browser, worker);
+      const selector = "#test-contenteditable";
+      await gotoTestPage(page);
+      await waitForInputReady(page, selector);
+
+      await waitUntil(
+        "early Tab bridge installed before popup document.open",
+        () =>
+          page.evaluate(
+            () =>
+              (window as Window & { __ftEarlyTabAcceptBridgeInstalled?: boolean })
+                .__ftEarlyTabAcceptBridgeInstalled === true,
+          ),
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+
+      const state = await page.evaluate(() => {
+        const rootBefore = document.documentElement;
+        const popup = document.open("about:blank", "_blank", "width=340,height=340");
+        popup?.close();
+        // A later window capture listener consumes Tab if the early Tab bridge was uninstalled.
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.key === "Tab") {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+        return {
+          rootIntact: document.documentElement === rootBefore,
+          earlyTabStillInstalled:
+            (window as Window & { __ftEarlyTabAcceptBridgeInstalled?: boolean })
+              .__ftEarlyTabAcceptBridgeInstalled === true,
+        };
+      });
+      expect(state).toEqual({ rootIntact: true, earlyTabStillInstalled: true });
+
+      await page.click(selector);
+      await page.keyboard.type("w");
+      const prediction = await waitUntil(
+        "suggestion after three-argument document.open",
+        async () => {
+          const text = (await getVisibleSuggestionTexts(page))[0];
+          return text && /^w\S*[ \xa0]$/i.test(text) ? text : false;
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
+      await page.keyboard.press("Tab");
+      await waitUntil(
+        "Tab accepted suggestion after three-argument document.open",
+        async () => {
+          const text = await page.$eval(selector, (el) => el.textContent ?? "");
+          return normalizeSuggestionText(text) === normalizeSuggestionText(prediction);
+        },
+        { timeoutMs: SUGGESTION_TIMEOUT_MS },
+      );
     },
     suiteTimeout(30000, 50000),
   );

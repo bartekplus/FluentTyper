@@ -1,13 +1,13 @@
 import { getDeepActiveElement } from "@core/application/dom-utils";
 import { gutenbergSelectedField } from "./GutenbergEnvironment";
 import { InjectedHostEditorPageBridge } from "./HostEditorPageBridge";
+import { rangeEndpointsInsideTarget, resolveSelectionRange } from "./ShadowSelection";
 import type { PostEditFingerprint, SuggestionSnapshot } from "./types";
 
 export type TextTarget = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 
 export function rangeInsideTarget(range: Range, target: Node): boolean {
-  const inside = (node: Node) => node === target || target.contains(node);
-  return inside(range.startContainer) && inside(range.endContainer);
+  return rangeEndpointsInsideTarget(range, target);
 }
 
 /** A delayed edit must not take focus from another editor. */
@@ -68,16 +68,8 @@ export class TextTargetAdapter {
       return target.selectionStart === target.selectionEnd;
     }
 
-    const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0) {
-      return true;
-    }
-
-    if (!rangeInsideTarget(selection.getRangeAt(0), target)) {
-      return true;
-    }
-
-    return selection.isCollapsed;
+    const range = resolveSelectionRange(target);
+    return range ? range.collapsed : true;
   }
 
   static snapshot(target: TextTarget): SuggestionSnapshot {
@@ -99,13 +91,8 @@ export class TextTargetAdapter {
       };
     }
 
-    const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0) {
-      return wholeTextSnapshot(target);
-    }
-
-    const range = selection.getRangeAt(0);
-    if (!rangeInsideTarget(range, target)) {
+    const range = resolveSelectionRange(target);
+    if (!range) {
       return wholeTextSnapshot(target);
     }
 
