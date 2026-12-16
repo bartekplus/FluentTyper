@@ -1031,6 +1031,51 @@ describe("background routing and lifecycle", () => {
     }
   });
 
+  test("onMessage suppresses emoji shortcodes in code mode or per-request code context (#536)", async () => {
+    const harness = await loadBackgroundHarness({
+      language: "en_US",
+      [KEY_SITE_PROFILES]: { "code.example": { language: "en_US", codeMode: true } },
+    });
+    const runPrediction = jest
+      .spyOn(harness.module.BackgroundServiceWorker.prototype, "runPrediction")
+      .mockResolvedValue(undefined);
+    const cases = [
+      ["plain.example", undefined, undefined],
+      ["plain.example", true, { suppressEmojiShortcode: true }],
+      ["code.example", undefined, { suppressEmojiShortcode: true }],
+    ] as const;
+    try {
+      for (const [domain, suppressEmojiShortcode, expected] of cases) {
+        runPrediction.mockClear();
+        harness.getDomain.mockReturnValue(domain);
+        const reply = await new Promise<unknown>((resolve) => {
+          harness.onMessage(
+            {
+              command: CMD_CONTENT_SCRIPT_PREDICT_REQ,
+              context: {
+                text: ":ok",
+                nextChar: "",
+                lang: "en_US",
+                suggestionId: 1,
+                requestId: 2,
+                suppressEmojiShortcode,
+              },
+            },
+            { tab: { id: 77, url: `https://${domain}` } as chrome.tabs.Tab, frameId: 3 },
+            resolve,
+          );
+        });
+        expect(reply).toEqual({ ok: true });
+        expect(runPrediction).toHaveBeenCalledWith(
+          expect.objectContaining({ text: ":ok", tabId: 77, frameId: 3 }),
+          expected,
+        );
+      }
+    } finally {
+      runPrediction.mockRestore();
+    }
+  });
+
   test("onMessage applies site profile language and suggestion count override", async () => {
     const harness = await loadBackgroundHarness({
       [KEY_SITE_PROFILES]: {

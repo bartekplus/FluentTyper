@@ -67,6 +67,7 @@ export interface SuggestionManagerOptions {
   showSuggestionFooter: boolean;
   inline_suggestion: boolean;
   preferNativeAutocomplete: boolean;
+  emojiSuggestions?: boolean;
   enabledGrammarRules: string[];
   /** Review checks offered as proposals while typing; none (or absent) turns proposals off. */
   grammarProposalRules?: string[];

@@ -4,6 +4,7 @@ import { resolveCodeContext } from "./CodeContextResolver";
 import type { PredictionRequest, PredictionResponse, SuggestionEntry } from "./types";
 import type { PredictionInputAction } from "@core/domain/messageTypes";
 import { LANG_SEPARATOR_CHARS_REGEX, stripIgnoredWordChars } from "@core/domain/lang";
+import { extractEmojiShortcode, extractEmojiShortcodeSuffix } from "@core/domain/emojiShortcode";
 import { extractPredictionTokenSuffix } from "@core/domain/predictionToken";
 import { createLogger } from "@core/application/logging/Logger";
 import {
@@ -36,6 +37,7 @@ interface SuggestionPredictionCoordinatorOptions {
   getPrediction: (context: PredictionRequest) => void;
   lang: string;
   minWordLengthToPredict: number;
+  emojiSuggestions?: boolean;
 }
 
 export class SuggestionPredictionCoordinator {
@@ -45,6 +47,7 @@ export class SuggestionPredictionCoordinator {
   private readonly getPrediction: (context: PredictionRequest) => void;
 
   private readonly canPredict: (entry: PredictionSessionState) => boolean;
+  private readonly emojiSuggestions: boolean;
   private lang: string;
   private minWordLengthToPredict: number;
   private separatorRegex: RegExp;
@@ -53,6 +56,7 @@ export class SuggestionPredictionCoordinator {
     this.canPredict = options.canPredict ?? (() => true);
     this.debounceByAction = options.debounceByAction ?? DEFAULT_DEBOUNCE_BY_ACTION;
     this.getPrediction = options.getPrediction;
+    this.emojiSuggestions = options.emojiSuggestions ?? false;
     this.lang = options.lang;
     this.minWordLengthToPredict = options.minWordLengthToPredict;
     this.separatorRegex = separatorRegexFor(options.lang);
@@ -198,7 +202,9 @@ export class SuggestionPredictionCoordinator {
     const beforeCursor = beforeCursorOverride ?? snapshot?.beforeCursor ?? "";
     const afterCursor = afterCursorOverride ?? snapshot?.afterCursor ?? "";
 
-    const shouldPredict = this.shouldPredict(beforeCursor);
+    const codeContext = entry.elem ? resolveCodeContext(entry.elem) : "prose";
+    const isCodeContext = codeContext === "code";
+    const shouldPredict = this.shouldPredict(beforeCursor, isCodeContext);
     if (!force && !shouldPredict) {
       // No new request will be sent, so bump the request id to invalidate
       // any in-flight responses from previous input states.
@@ -219,7 +225,11 @@ export class SuggestionPredictionCoordinator {
       clearSuggestions();
     }
 
-    const tokenInfo = this.findMentionToken(beforeCursor);
+    const shortcode =
+      this.emojiSuggestions && !isCodeContext ? extractEmojiShortcode(beforeCursor) : null;
+    const tokenInfo = shortcode
+      ? { token: shortcode.token, start: shortcode.start }
+      : this.findPlainMentionToken(beforeCursor);
     entry.latestMentionText = tokenInfo.token;
     entry.latestMentionStart = tokenInfo.start;
     entry.requestId += 1;
@@ -233,14 +243,15 @@ export class SuggestionPredictionCoordinator {
     });
 
     this.getPrediction({
-      ...(entry.elem && (isSearchField(entry.elem) || resolveCodeContext(entry.elem) !== "prose")
+      ...(entry.elem && (isSearchField(entry.elem) || codeContext !== "prose")
         ? { suppressAutoCapitalize: true }
         : {}),
+      ...(isCodeContext ? { suppressEmojiShortcode: true } : {}),
       text: beforeCursor,
       nextChar: afterCursor.charAt(0),
-      afterCursorTokenSuffix: extractPredictionTokenSuffix(afterCursor, (char) =>
-        this.isSeparator(char),
-      ),
+      afterCursorTokenSuffix: shortcode
+        ? extractEmojiShortcodeSuffix(afterCursor)
+        : extractPredictionTokenSuffix(afterCursor, (char) => this.isSeparator(char)),
       suggestionId: entry.id,
       requestId: entry.requestId,
       lang: this.lang,
@@ -264,9 +275,15 @@ export class SuggestionPredictionCoordinator {
       : debounceMs;
   }
 
-  private shouldPredict(rawBeforeCursor: string): boolean {
+  private shouldPredict(rawBeforeCursor: string, isCodeContext = false): boolean {
     if (this.minWordLengthToPredict === -1) {
       return false;
+    }
+    if (this.emojiSuggestions) {
+      const shortcode = extractEmojiShortcode(rawBeforeCursor);
+      if (shortcode) {
+        return !isCodeContext;
+      }
     }
     // An editor filler ("\u200B") is not a typed letter.
     const beforeCursor = stripIgnoredWordChars(rawBeforeCursor);
@@ -276,7 +293,7 @@ export class SuggestionPredictionCoordinator {
       return this.minWordLengthToPredict === 0;
     }
 
-    const token = this.findMentionToken(beforeCursor).token;
+    const token = this.findPlainMentionToken(beforeCursor).token;
     return token.length >= this.minWordLengthToPredict;
   }
 
@@ -285,6 +302,16 @@ export class SuggestionPredictionCoordinator {
   }
 
   public findMentionToken(beforeCursor: string): { token: string; start: number } {
+    if (this.emojiSuggestions) {
+      const shortcode = extractEmojiShortcode(beforeCursor);
+      if (shortcode) {
+        return { token: shortcode.token, start: shortcode.start };
+      }
+    }
+    return this.findPlainMentionToken(beforeCursor);
+  }
+
+  private findPlainMentionToken(beforeCursor: string): { token: string; start: number } {
     let start = beforeCursor.length;
     while (start > 0) {
       const current = beforeCursor.charAt(start - 1);

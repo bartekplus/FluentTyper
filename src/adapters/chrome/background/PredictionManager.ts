@@ -151,6 +151,7 @@ export class PredictionManager {
     const runConfig: PredictionRunConfig = {
       numSuggestions: configOverride?.numSuggestions,
       ...(configOverride?.suppressAutoCapitalize === true ? { suppressAutoCapitalize: true } : {}),
+      ...(configOverride?.suppressEmojiShortcode === true ? { suppressEmojiShortcode: true } : {}),
       tabId: resolvedDebugMeta.tabId ?? undefined,
       debugListener: (debugEvent) => {
         this.recordDebugTrace(debugEvent, resolvedDebugMeta);

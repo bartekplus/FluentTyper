@@ -1,5 +1,6 @@
 import { isGutenbergField } from "./GutenbergEnvironment";
 import { createLogger } from "@core/application/logging/Logger";
+import { extractEmojiShortcodeSuffix } from "@core/domain/emojiShortcode";
 import type { GrammarEdit } from "@core/domain/grammar/types";
 import { SPACING_RULES, Spacing, ZERO_WIDTH_FILLER_CHARS } from "@core/domain/spacingRules";
 import { ContentEditableAdapter, type ContentEditableEditResult } from "./ContentEditableAdapter";
@@ -207,6 +208,7 @@ export class SuggestionTextEditService {
           replaceEnd === snapshot.beforeCursor.length && blockContext
             ? blockContext.afterCursor
             : currentFullText.slice(replaceEnd),
+          triggerText,
         );
     const replacedTokenText = `${triggerText}${trailingTokenText}`;
     const baseReplaceEnd = Math.min(currentFullText.length, replaceEnd + trailingTokenText.length);
@@ -952,7 +954,10 @@ export class SuggestionTextEditService {
       consumeKeyboardEvent(event);
   }
 
-  public findTrailingToken(afterCursor: string): string {
+  public findTrailingToken(afterCursor: string, triggerText = ""): string {
+    if (triggerText.startsWith(":")) {
+      return extractEmojiShortcodeSuffix(afterCursor);
+    }
     let end = 0;
     while (end < afterCursor.length) {
       const current = afterCursor.charAt(end);
@@ -1357,7 +1362,7 @@ export class SuggestionTextEditService {
 
     const trailingTokenText = beforeBlockBoundary
       ? ""
-      : this.findTrailingToken(blockContext.afterCursor);
+      : this.findTrailingToken(blockContext.afterCursor, triggerText);
     const baseReplaceEnd = Math.min(blockSourceText.length, replaceEnd + trailingTokenText.length);
     const hostEditorSession = this.resolveHostEditorSession(entry.elem, {
       beforeCursor: blockContext.beforeCursor,

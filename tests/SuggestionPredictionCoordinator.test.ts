@@ -460,4 +460,110 @@ describe("SuggestionPredictionCoordinator", () => {
       );
     });
   });
+
+  describe("emoji shortcode mode (#536)", () => {
+    test("includes leading colon and underscores in mention token only when enabled", () => {
+      const enabled = makeCoordinator({ emojiSuggestions: true });
+      const disabled = makeCoordinator({ emojiSuggestions: false });
+
+      expect(enabled.findMentionToken("hello :fire")).toEqual({ token: ":fire", start: 6 });
+      expect(enabled.findMentionToken("hello :thumbs_")).toEqual({ token: ":thumbs_", start: 6 });
+      expect(enabled.findMentionToken("hello :thumbs_up")).toEqual({
+        token: ":thumbs_up",
+        start: 6,
+      });
+      // Mid-word colons are not emoji shortcodes.
+      expect(enabled.findMentionToken("Note:fire")).toEqual({ token: "fire", start: 5 });
+      expect(disabled.findMentionToken("hello :fire")).toEqual({ token: "fire", start: 7 });
+    });
+
+    test("dispatches predictions for :thumbs_ and short :ok even when minWordLengthToPredict is higher", async () => {
+      const getPrediction = jest.fn();
+      const coordinator = makeCoordinator({
+        getPrediction,
+        minWordLengthToPredict: 3,
+        emojiSuggestions: true,
+      });
+
+      coordinator.schedule(inputEntry(20, "hello :thumbs_"), {
+        force: false,
+        clearSuggestions: jest.fn(),
+      });
+      coordinator.schedule(inputEntry(21, ":ok"), {
+        force: false,
+        clearSuggestions: jest.fn(),
+      });
+      await Bun.sleep(5);
+
+      expect(getPrediction).toHaveBeenCalledTimes(2);
+      expect(getPrediction).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ text: "hello :thumbs_", suggestionId: 20 }),
+      );
+      expect(getPrediction).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ text: ":ok", suggestionId: 21 }),
+      );
+    });
+
+    test("captures trailing underscore suffix for mid-shortcode edits", () => {
+      const getPrediction = jest.fn();
+      const coordinator = makeCoordinator({
+        debounceByAction: FIXED_DEBOUNCE_BY_ACTION,
+        getPrediction,
+        emojiSuggestions: true,
+      });
+
+      const entry = inputEntry(22, "hello :thumbs_up now", 10);
+      coordinator.schedule(entry, { force: true, clearSuggestions: jest.fn() });
+
+      expect(getPrediction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "hello :thu",
+          nextChar: "m",
+          afterCursorTokenSuffix: "mbs_up",
+          suggestionId: 22,
+        }),
+      );
+      expect(entry.latestMentionText).toBe(":thu");
+    });
+
+    test("suppresses :shortcode requests inside code contexts", async () => {
+      const getPrediction = jest.fn();
+      const clearSuggestions = jest.fn();
+      const coordinator = makeCoordinator({
+        getPrediction,
+        emojiSuggestions: true,
+      });
+
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.contentEditable = "true";
+      code.textContent = ":ok";
+      pre.append(code);
+      document.body.append(pre);
+      const range = document.createRange();
+      range.setStart(code.firstChild!, 3);
+      range.collapse(true);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      const entry = createSuggestionEntry({ id: 23, elem: code });
+      coordinator.schedule(entry, { force: false, clearSuggestions });
+      await Bun.sleep(5);
+      expect(getPrediction).not.toHaveBeenCalled();
+      expect(clearSuggestions).toHaveBeenCalled();
+
+      coordinator.schedule(entry, { force: true, clearSuggestions });
+      expect(getPrediction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: ":ok",
+          suppressEmojiShortcode: true,
+          suggestionId: 23,
+        }),
+      );
+      pre.remove();
+    });
+  });
 });

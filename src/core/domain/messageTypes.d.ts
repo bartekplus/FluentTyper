@@ -26,6 +26,8 @@ export interface SetConfigContext {
   inline_suggestion: boolean;
   preferNativeAutocomplete: boolean;
   codeMode: boolean;
+  /** Suggest emoji by word and after a leading ":" (#504, #536). */
+  emojiSuggestions?: boolean;
   enabled: boolean;
   showSuggestionFooter: boolean;
   /** Show the "Review text" button on the focused multi-line field. */
@@ -77,6 +79,8 @@ export interface PredictResponseContext extends Omit<
 export interface ContentScriptPredictRequestContext {
   /** Per-request code/literal context; suppress sentence casing, not authored capitals. */
   suppressAutoCapitalize?: boolean;
+  /** Per-request code context; do not treat ":token" as an emoji shortcode. */
+  suppressEmojiShortcode?: boolean;
   text: string;
   nextChar: string;
   afterCursorTokenSuffix?: string;

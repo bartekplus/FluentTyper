@@ -168,6 +168,19 @@ describe("ConfigAssembler.assemblePredictionRuntimeConfig prefixOnlyMode", () =>
     );
     expect([on.emojiSuggestions, on.emojiFirst]).toEqual([true, true]);
   });
+
+  test("forwards emojiSuggestions to page config, off by default", async () => {
+    const offPage = await new ConfigAssembler(memorySettings(baseSettings), {
+      isDevBuild: false,
+    }).assembleBackgroundPageSetConfig();
+    expect(offPage.context.emojiSuggestions).toBe(false);
+
+    const onPage = await new ConfigAssembler(
+      memorySettings({ ...baseSettings, emojiSuggestions: true }),
+      { isDevBuild: false },
+    ).assembleBackgroundPageSetConfig();
+    expect(onPage.context.emojiSuggestions).toBe(true);
+  });
 });
 
 describe("set-config for auto-detect", () => {

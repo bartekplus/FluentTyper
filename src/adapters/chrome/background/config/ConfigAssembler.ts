@@ -63,6 +63,7 @@ export class ConfigAssembler {
       themeConfig,
       observability,
       fallbackLanguage,
+      emojiSuggestions,
     ] = await Promise.all([
       this.coreSettingsRepository.isEnabled(),
       this.coreSettingsRepository.getAutocomplete(),
@@ -82,6 +83,7 @@ export class ConfigAssembler {
       this.coreSettingsRepository.getThemeSettings(),
       this.getObservabilityConfig(),
       this.coreSettingsRepository.getFallbackLanguage(),
+      this.coreSettingsRepository.getEmojiSuggestions(),
     ]);
     const { enabledLanguages } = domainSettings;
 
@@ -97,6 +99,7 @@ export class ConfigAssembler {
         horizontalSuggestions,
         extensionLanguage,
         ...domainConfigOverrides(domainSettings),
+        emojiSuggestions,
         enabledLanguages,
         // As the language detector resolves it: the setting if enabled, else the first enabled.
         fallbackLanguage: resolveFallbackLanguage(fallbackLanguage, enabledLanguages),

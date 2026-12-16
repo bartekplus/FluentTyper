@@ -112,6 +112,7 @@ export class ContentRuntimeController {
     inline_suggestion: false,
     preferNativeAutocomplete: true,
     codeMode: false,
+    emojiSuggestions: false,
     themeConfig: undefined,
     enabledGrammarRules: [],
     userDictionaryList: [],
@@ -709,6 +710,7 @@ export class ContentRuntimeController {
       showSuggestionFooter: this.config.showSuggestionFooter,
       inline_suggestion: this.config.inline_suggestion,
       preferNativeAutocomplete: this.config.preferNativeAutocomplete,
+      emojiSuggestions: this.config.emojiSuggestions === true && !this.config.codeMode,
       // Code mode keeps FluentTyper from rewriting code: only rules that never
       // touch code run.
       enabledGrammarRules: this.config.codeMode

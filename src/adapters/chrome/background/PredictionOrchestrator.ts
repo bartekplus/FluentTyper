@@ -68,6 +68,7 @@ export class PredictionOrchestrator {
       configOverride?.tabId,
       afterCursorTokenSuffix,
       configOverride?.suppressAutoCapitalize,
+      configOverride?.suppressEmojiShortcode,
     );
 
     const presageDebug: PredictorStageDebugInfo = {
@@ -78,14 +79,19 @@ export class PredictionOrchestrator {
       skipReason: undefined,
     };
 
+    const isEmojiShortcode = Boolean(context.emojiShortcodeQuery);
     const canRunPresage =
+      !isEmojiShortcode &&
       context.doPrediction &&
       context.effectiveNumSuggestions > 0 &&
       this.debugPresagePredictorEnabled &&
       this.presageHandler.hasLanguageEngine(engineLang);
 
     let presagePredictions: PredictionCandidate[] = [];
-    if (canRunPresage) {
+    if (isEmojiShortcode && context.effectiveNumSuggestions > 0) {
+      presageDebug.skipReason = "emoji_shortcode";
+      presagePredictions = this.presageHandler.predictEmojiShortcode(context);
+    } else if (canRunPresage) {
       presageDebug.attempted = true;
       const presageStartedAt = Date.now();
       presagePredictions = await this.presageHandler.predictPresage(context);

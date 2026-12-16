@@ -1,3 +1,4 @@
+import { extractEmojiShortcodeSuffix } from "@core/domain/emojiShortcode";
 import type { GrammarEdit } from "@core/domain/grammar/types";
 import { isGraphemeBoundary } from "@core/domain/grammar/review/textRanges";
 
@@ -317,7 +318,11 @@ export function planCompletion(
   if (!context.selectedText) {
     // A next-word proposal inserts at the caret, never deletes the following word.
     if (token.token) {
-      while (end < snapshot.text.length && !isSeparator(snapshot.text[end])) end += 1;
+      if (token.token.startsWith(":")) {
+        end += extractEmojiShortcodeSuffix(snapshot.text.slice(end)).length;
+      } else {
+        while (end < snapshot.text.length && !isSeparator(snapshot.text[end])) end += 1;
+      }
     }
     if (/[ \xa0]$/.test(suggestion) && /[ \xa0]/.test(snapshot.text[end] ?? "")) end += 1;
     // No space was appended because one already follows: land the caret after it.

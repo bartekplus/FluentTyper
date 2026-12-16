@@ -79,6 +79,27 @@ describe("Google Docs logical edits", () => {
   test("expands multiline snippets without dropping whitespace", () => {
     expect(complete("brb", "Hello,\n\nBartosz\n").result).toBe("Hello,\n\nBartosz\n");
   });
+  test("replaces an emoji shortcode including its leading colon and underscore suffix (#536)", () => {
+    const shortcodeToken = (text: string) => ({
+      token: text.match(/:[a-z0-9_+-]+$/iu)?.[0] ?? "",
+      start: text.length - (text.match(/:[a-z0-9_+-]+$/iu)?.[0].length ?? 0),
+    });
+    const full = planCompletion(snapshot("hello :fire"), "🔥 ", shortcodeToken, separator)!;
+    expect(
+      "hello :fire".slice(0, full.start) + full.replacement + "hello :fire".slice(full.end),
+    ).toBe("hello 🔥 ");
+    const mid = planCompletion(
+      snapshot("hello :thumbs_up now", 10),
+      "👍",
+      shortcodeToken,
+      separator,
+    )!;
+    expect(
+      "hello :thumbs_up now".slice(0, mid.start) +
+        mid.replacement +
+        "hello :thumbs_up now".slice(mid.end),
+    ).toBe("hello 👍 now");
+  });
   test("next-word prediction never deletes the next word", () => {
     expect(complete("Hello world", "beautiful ", 6).result).toBe("Hello beautiful world");
   });

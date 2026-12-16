@@ -34,6 +34,7 @@ type SuggestionLike = {
   autocompleteSeparator?: RegExp;
   options?: {
     autocompleteOnEnter?: boolean;
+    emojiSuggestions?: boolean;
     enabledGrammarRules?: string[];
     grammarProposalRules?: string[];
     getPrediction?: (context: Record<string, unknown>) => void;
@@ -568,6 +569,17 @@ describe("content_script behavior", () => {
     // The runtime restarts on a timer once it is already enabled.
     await Bun.sleep(1);
     expect(suggestionInstances.at(-1)?.options?.enabledGrammarRules).toEqual(["autoBracketClose"]);
+  });
+
+  test("emojiSuggestions reaches the suggestion manager only outside code mode (#536)", async () => {
+    const { fluentTyper, suggestionInstances } = await loadContentScript();
+
+    fluentTyper.setConfig(defaultConfig({ emojiSuggestions: true, codeMode: false }));
+    expect(suggestionInstances.at(-1)?.options?.emojiSuggestions).toBe(true);
+
+    fluentTyper.setConfig(defaultConfig({ emojiSuggestions: true, codeMode: true }));
+    await Bun.sleep(1);
+    expect(suggestionInstances.at(-1)?.options?.emojiSuggestions).toBe(false);
   });
 
   test("typing-time grammar proposals follow the Review switches and stay off in code mode", async () => {
