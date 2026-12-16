@@ -161,6 +161,61 @@ describe("SuggestionEntrySession personalization events", () => {
     expect(revertedCalls).toEqual(["evt-backspace"]);
   });
 
+  test("does not learn a prefix-matched snippet when the editor fires input synchronously", async () => {
+    const input = document.createElement("input");
+    input.type = "text";
+    document.body.appendChild(input);
+    input.focus();
+
+    const getPrediction = jest.fn<(context: ContentScriptPredictRequestContext) => void>();
+    const acceptedCalls: Parameters<SuggestionPersonalization["recordSuggestionAccepted"]>[0][] =
+      [];
+    const personalization: SuggestionPersonalization = {
+      recordSuggestionAccepted: (args) => {
+        acceptedCalls.push(args);
+        return `evt-${acceptedCalls.length}`;
+      },
+      recordSuggestionReverted: () => undefined,
+    };
+
+    const manager = new SuggestionManagerRuntime(
+      createRuntimeOptions({
+        lang: "en_US",
+        getPrediction,
+        personalization,
+        insertSpaceAfterAutocomplete: true,
+      }),
+    );
+    activeManagers.push(manager);
+    manager.queryAndAttachHelper();
+
+    const pending = waitForNextPredictionRequest(getPrediction);
+    input.value = "best em";
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.dispatchEvent(new window.InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    const req = await pending;
+
+    // Prefix-matched snippet: triggerText is "em", shortcut is "email".
+    manager.fulfillPrediction({
+      suggestionId: req.suggestionId,
+      requestId: req.requestId,
+      tabId: 1,
+      frameId: 0,
+      text: req.text,
+      nextChar: req.nextChar,
+      lang: "en_US",
+      predictions: ["email ", "zebrakite@example.com "],
+      snippetShortcuts: [null, "email"],
+    });
+
+    const snippetItem = querySuggestionMenuItemByIndex(1);
+    expect(snippetItem).not.toBeNull();
+    snippetItem!.click();
+
+    expect(input.value).toBe("best zebrakite@example.com ");
+    expect(acceptedCalls).toEqual([]);
+  });
+
   test("does not revert personalization when typing continues before a later Backspace", async () => {
     const input = document.createElement("input");
     input.type = "text";

@@ -1459,6 +1459,7 @@ export class SuggestionEntrySession {
 
     // Capture context before textEditService mutates the editor or finishAcceptedSuggestion clears suggestions.
     const beforeAcceptText = this.entry.visibleSuggestionBeforeCursorText;
+    const isSnippetSuggestion = this.snippetSuggestions.has(suggestion);
     const topSuggestion = this.entry.suggestions[0];
     const resolvedLanguage = this.lastPredictionLang || this.options.getLang();
     const rejectedTopSuggestion =
@@ -1494,7 +1495,7 @@ export class SuggestionEntrySession {
         : undefined;
     // A snippet is user content (an address, an email), not a word to learn. The
     // background only recognises exact-shortcut triggers, so skip it here.
-    const personalizationEventId = this.snippetSuggestions.has(suggestion)
+    const personalizationEventId = isSnippetSuggestion
       ? ""
       : this.options.recordPersonalizationAccepted({
           suggestion,

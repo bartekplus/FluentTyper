@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { jest } from "bun:test";
 import {
   CMD_OPTIONS_GET_PERSONALIZATION_WORDS,
@@ -121,5 +123,17 @@ describe("PersonalizationWordsPanel", () => {
     expect(onWordRemoved).toHaveBeenCalledTimes(1);
     expect(words).toHaveLength(1);
     expect(root.textContent).toContain("Learned words (1)");
+  });
+
+  test("wraps long words and stacks status below the word on narrow viewports", () => {
+    const cssPath = path.resolve(process.cwd(), "public/css/settings-engine.css");
+    const css = fs.readFileSync(cssPath, "utf8");
+
+    expect(css).toMatch(
+      /\.domain-table-name\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/s,
+    );
+    expect(css).toMatch(
+      /@media\s*\(max-width:\s*720px\)\s*\{[\s\S]*?\.domain-table-row\s*>\s*\.domain-table-hint\s*\{[^}]*grid-row:\s*2;/s,
+    );
   });
 });

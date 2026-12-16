@@ -21,6 +21,7 @@ import type {
   PersonalizationBigramSnapshot,
   PersonalizationEvent,
   PersonalizationRankingSnapshot,
+  PersonalizationRecentEvent,
   PersonalizationStoreV1,
   PersonalizationWordSummary,
 } from "@core/domain/personalization/types";
@@ -31,6 +32,28 @@ interface PersonalizationServiceOptions {
   isEnabled: () => boolean | Promise<boolean>;
   isTextExpansionTrigger?: (triggerText: string) => boolean | Promise<boolean>;
   now?: () => number;
+}
+
+function bigramContainsWord(bigramKey: string | undefined, normalizedWord: string): boolean {
+  if (!bigramKey) {
+    return false;
+  }
+  const parsed = parsePersonalizationBigramKey(bigramKey);
+  return Boolean(parsed && (parsed[0] === normalizedWord || parsed[1] === normalizedWord));
+}
+
+function recentEventReferencesWord(
+  event: PersonalizationRecentEvent,
+  language: string,
+  normalizedWord: string,
+): boolean {
+  return (
+    event.language === language &&
+    (event.normalizedWord === normalizedWord ||
+      bigramContainsWord(event.bigramKey, normalizedWord) ||
+      event.penalizedWord === normalizedWord ||
+      bigramContainsWord(event.penalizedBigramKey, normalizedWord))
+  );
 }
 
 export class PersonalizationService {
@@ -109,13 +132,15 @@ export class PersonalizationService {
         : undefined;
       const hasWord = Boolean(existingLanguageWords && getOwnProperty(existingLanguageWords, key));
       const matchingBigramKeys = existingLanguageBigrams
-        ? Object.keys(existingLanguageBigrams).filter((bigramKey) => {
-            const parsed = parsePersonalizationBigramKey(bigramKey);
-            return parsed?.[1] === key;
-          })
+        ? Object.keys(existingLanguageBigrams).filter((bigramKey) =>
+            bigramContainsWord(bigramKey, key),
+          )
         : [];
+      const matchingRecentEventIds = Object.entries(this.store.recentEvents)
+        .filter(([, event]) => recentEventReferencesWord(event, language, key))
+        .map(([eventId]) => eventId);
 
-      if (!hasWord && matchingBigramKeys.length === 0) {
+      if (!hasWord && matchingBigramKeys.length === 0 && matchingRecentEventIds.length === 0) {
         return false;
       }
 
@@ -139,6 +164,28 @@ export class PersonalizationService {
         }
         if (Object.keys(next.bigrams).length === 0) {
           delete next.bigrams;
+        }
+      }
+      for (const eventId of matchingRecentEventIds) {
+        const recentEvent = getOwnProperty(next.recentEvents, eventId);
+        if (!recentEvent) {
+          continue;
+        }
+        if (recentEvent.normalizedWord === key) {
+          delete next.recentEvents[eventId];
+          continue;
+        }
+        if (bigramContainsWord(recentEvent.bigramKey, key)) {
+          delete recentEvent.bigramKey;
+        }
+        if (recentEvent.penalizedWord === key) {
+          delete recentEvent.penalizedWord;
+          delete recentEvent.penalizedWordDisplay;
+          delete recentEvent.penalizedWordDelta;
+        }
+        if (bigramContainsWord(recentEvent.penalizedBigramKey, key)) {
+          delete recentEvent.penalizedBigramKey;
+          delete recentEvent.penalizedBigramDelta;
         }
       }
       await this.commit(next);
@@ -207,6 +254,12 @@ export class PersonalizationService {
       }
 
       // Gentle demotion when the user explicitly skips a promoted top candidate for another word.
+      let penalizedWord: string | undefined;
+      let penalizedWordDisplay: string | undefined;
+      let penalizedWordDelta: number | undefined;
+      let penalizedBigramKey: string | undefined;
+      let penalizedBigramDelta: number | undefined;
+
       const normalizedRejected = event.rejectedTopSuggestion
         ? normalizePersonalizationWord(event.rejectedTopSuggestion, event.language)
         : null;
@@ -215,7 +268,11 @@ export class PersonalizationService {
         if (rejectedWord) {
           const effectiveRejected = calculateEffectivePersonalizationScore(rejectedWord, nowMs);
           if (effectiveRejected >= PERSONALIZATION_PROMOTION_THRESHOLD) {
-            const penalizedScore = effectiveRejected - PERSONALIZATION_OVERRIDE_PENALTY;
+            const delta = Math.min(effectiveRejected, PERSONALIZATION_OVERRIDE_PENALTY);
+            const penalizedScore = effectiveRejected - delta;
+            penalizedWord = normalizedRejected.normalizedWord;
+            penalizedWordDisplay = rejectedWord.display;
+            penalizedWordDelta = delta;
             if (penalizedScore <= Number.EPSILON) {
               delete languageWords[normalizedRejected.normalizedWord];
             } else {
@@ -238,7 +295,10 @@ export class PersonalizationService {
             if (rejectedBigram) {
               const effectiveBigram = calculateEffectivePersonalizationScore(rejectedBigram, nowMs);
               if (effectiveBigram >= PERSONALIZATION_PROMOTION_THRESHOLD) {
-                const penalizedBigram = effectiveBigram - PERSONALIZATION_OVERRIDE_PENALTY;
+                const delta = Math.min(effectiveBigram, PERSONALIZATION_OVERRIDE_PENALTY);
+                const penalizedBigram = effectiveBigram - delta;
+                penalizedBigramKey = rejectedBigramKey;
+                penalizedBigramDelta = delta;
                 if (penalizedBigram <= Number.EPSILON) {
                   delete languageBigrams[rejectedBigramKey];
                 } else {
@@ -268,6 +328,12 @@ export class PersonalizationService {
         language: event.language,
         normalizedWord: normalized.normalizedWord,
         ...(bigramKey ? { bigramKey } : {}),
+        ...(penalizedWord && penalizedWordDelta
+          ? { penalizedWord, penalizedWordDisplay, penalizedWordDelta }
+          : {}),
+        ...(penalizedBigramKey && penalizedBigramDelta
+          ? { penalizedBigramKey, penalizedBigramDelta }
+          : {}),
         acceptedAtMs: nowMs,
         applied: true,
       });
@@ -341,6 +407,52 @@ export class PersonalizationService {
         }
       }
 
+      if (nextEvent.penalizedWord && nextEvent.penalizedWordDelta) {
+        const restoredDelta = calculateEffectivePersonalizationScore(
+          { score: nextEvent.penalizedWordDelta, updatedAtMs: nextEvent.acceptedAtMs },
+          nowMs,
+        );
+        if (restoredDelta > Number.EPSILON) {
+          const targetWords = getOwnProperty(next.languages, nextEvent.language) ?? {};
+          const existing = getOwnProperty(targetWords, nextEvent.penalizedWord);
+          defineOwnProperty(targetWords, nextEvent.penalizedWord, {
+            display: existing?.display ?? nextEvent.penalizedWordDisplay ?? nextEvent.penalizedWord,
+            score:
+              (existing ? calculateEffectivePersonalizationScore(existing, nowMs) : 0) +
+              restoredDelta,
+            updatedAtMs: nowMs,
+          });
+          defineOwnProperty(
+            next.languages,
+            nextEvent.language,
+            prunePersonalizationLanguage(targetWords, nowMs),
+          );
+        }
+      }
+
+      if (nextEvent.penalizedBigramKey && nextEvent.penalizedBigramDelta) {
+        const restoredBigramDelta = calculateEffectivePersonalizationScore(
+          { score: nextEvent.penalizedBigramDelta, updatedAtMs: nextEvent.acceptedAtMs },
+          nowMs,
+        );
+        if (restoredBigramDelta > Number.EPSILON) {
+          next.bigrams ??= {};
+          const targetBigrams = getOwnProperty(next.bigrams, nextEvent.language) ?? {};
+          const existing = getOwnProperty(targetBigrams, nextEvent.penalizedBigramKey);
+          defineOwnProperty(targetBigrams, nextEvent.penalizedBigramKey, {
+            score:
+              (existing ? calculateEffectivePersonalizationScore(existing, nowMs) : 0) +
+              restoredBigramDelta,
+            updatedAtMs: nowMs,
+          });
+          defineOwnProperty(
+            next.bigrams,
+            nextEvent.language,
+            prunePersonalizationBigrams(targetBigrams, nowMs),
+          );
+        }
+      }
+
       nextEvent.applied = false;
       await this.commit(next);
       return true;
@@ -376,8 +488,8 @@ export class PersonalizationService {
   }
 
   private async commit(next: PersonalizationStoreV1): Promise<void> {
-    this.replaceInMemoryStore(next);
     await this.repository.save(next);
+    this.replaceInMemoryStore(next);
   }
 
   private replaceInMemoryStore(store: PersonalizationStoreV1): void {

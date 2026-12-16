@@ -219,4 +219,41 @@ describe("PersonalizationRanker", () => {
     expect(ranked).toContain("regards");
     expect(ranked[0]).toBe("regards");
   });
+
+  test("does not bypass the 2-char injection minimum when the matching pair score is below threshold", () => {
+    const snapshotWithFrequentWord = {
+      en_US: {
+        kubernetes: { display: "kubernetes", score: 4, updatedAtMs: 1_000 },
+      },
+    };
+    const singlePair = {
+      en_US: {
+        "use kubernetes": { score: 1, updatedAtMs: 1_000 },
+      },
+    };
+
+    const nextWord = rankPersonalizedCandidates({
+      candidates: ["the", "a", "it"],
+      candidateProbabilities: [1e-2, 5e-3, 1e-3],
+      language: "en_US",
+      snapshot: snapshotWithFrequentWord,
+      bigramSnapshot: singlePair,
+      nowMs: 1_000,
+      prefix: "",
+      previousWord: "use",
+    });
+    const oneChar = rankPersonalizedCandidates({
+      candidates: ["keep", "know", "kind"],
+      candidateProbabilities: [1e-3, 5e-4, 1e-4],
+      language: "en_US",
+      snapshot: snapshotWithFrequentWord,
+      bigramSnapshot: singlePair,
+      nowMs: 1_000,
+      prefix: "k",
+      previousWord: "use",
+    });
+
+    expect(nextWord).not.toContain("kubernetes");
+    expect(oneChar).not.toContain("kubernetes");
+  });
 });

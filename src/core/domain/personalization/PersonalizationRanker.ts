@@ -39,7 +39,7 @@ function computeBoost(
   languageSnapshot: Readonly<Record<string, Readonly<PersonalizationWord>>> | undefined,
   languageBigrams: Readonly<Record<string, Readonly<PersonalizationBigram>>> | undefined,
   nowMs: number,
-): { totalBoost: number; updatedAtMs: number } {
+): { totalBoost: number; unigramBoost: number; bigramBoost: number; updatedAtMs: number } {
   const learned = languageSnapshot ? getOwnProperty(languageSnapshot, normalizedWord) : undefined;
   const unigramScore = learned ? calculateEffectivePersonalizationScore(learned, nowMs) : 0;
   const unigramBoost =
@@ -65,6 +65,8 @@ function computeBoost(
 
   return {
     totalBoost: unigramBoost + bigramBoost,
+    unigramBoost,
+    bigramBoost,
     updatedAtMs: Math.max(learned?.updatedAtMs ?? 0, bigramUpdatedAtMs),
   };
 }
@@ -103,18 +105,18 @@ export function rankPersonalizedCandidates(options: RankedCandidateOptions): str
   const injectedEntries: Array<{ text: string; totalBoost: number; updatedAtMs: number }> = [];
   if (maxInjected > 0) {
     const seenInjected = new Set<string>();
-    const considerInjected = (normalizedWord: string) => {
+    const considerInjected = (normalizedWord: string, requireBigramBoost = false) => {
       if (existingNormalized.has(normalizedWord) || seenInjected.has(normalizedWord)) {
         return;
       }
-      const { totalBoost, updatedAtMs } = computeBoost(
+      const { totalBoost, bigramBoost, updatedAtMs } = computeBoost(
         normalizedWord,
         normalizedPreviousWord,
         languageSnapshot,
         languageBigrams,
         options.nowMs,
       );
-      if (totalBoost <= 0) {
+      if (requireBigramBoost ? bigramBoost <= 0 : totalBoost <= 0) {
         return;
       }
       seenInjected.add(normalizedWord);
@@ -147,7 +149,8 @@ export function rankPersonalizedCandidates(options: RankedCandidateOptions): str
           continue;
         }
         if (normalizedPrefix.length === 0 || targetWord.startsWith(normalizedPrefix)) {
-          considerInjected(targetWord);
+          // Only an eligible pair may bypass the 2-character unigram injection minimum.
+          considerInjected(targetWord, true);
         }
       }
     }

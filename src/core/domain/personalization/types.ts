@@ -13,6 +13,11 @@ export interface PersonalizationRecentEvent {
   language: string;
   normalizedWord: string;
   bigramKey?: string;
+  penalizedWord?: string;
+  penalizedWordDisplay?: string;
+  penalizedWordDelta?: number;
+  penalizedBigramKey?: string;
+  penalizedBigramDelta?: number;
   acceptedAtMs: number;
   applied: boolean;
 }

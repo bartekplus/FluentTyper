@@ -164,4 +164,33 @@ describe("PresageHandler live personalized ranking", () => {
     const bigramOutOfContext = await runPrediction(handler, "went to r", "", "en_US");
     expect(bigramOutOfContext.predictions[0]).not.toBe("regards");
   });
+
+  test("does not inject a frequent word on 0-1 char prefixes when its pair score is below threshold", async () => {
+    const handler = await createLiveHandler({
+      getPersonalizationSnapshot: () => ({
+        en_US: {
+          kubernetes: { display: "kubernetes", score: 4, updatedAtMs: 1_000 },
+        },
+      }),
+      getPersonalizationBigramSnapshot: () => ({
+        en_US: {
+          "use kubernetes": { score: 1, updatedAtMs: 1_000 },
+        },
+      }),
+      now: () => 1_000,
+    });
+    handler.setConfig({
+      ...createLiveConfig([]),
+      numSuggestions: 3,
+      minWordLengthToPredict: 0,
+      insertSpaceAfterAutocomplete: false,
+      personalizationEnabled: true,
+    });
+
+    const afterSpace = await runPrediction(handler, "use ", "", "en_US");
+    expect(afterSpace.predictions).not.toContain("kubernetes");
+
+    const oneChar = await runPrediction(handler, "use k", "", "en_US");
+    expect(oneChar.predictions).not.toContain("kubernetes");
+  });
 });

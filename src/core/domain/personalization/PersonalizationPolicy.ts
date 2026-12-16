@@ -319,10 +319,67 @@ export function sanitizePersonalizationStore(
           );
         }
       }
+      let validPenalizedWord: string | undefined;
+      let validPenalizedWordDisplay: string | undefined;
+      let validPenalizedWordDelta: number | undefined;
+      if (
+        typeof rawEvent.penalizedWord === "string" &&
+        isPositiveFiniteNumber(rawEvent.penalizedWordDelta)
+      ) {
+        const penalized = normalizePersonalizationWord(rawEvent.penalizedWord, language);
+        if (penalized && penalized.normalizedWord === rawEvent.penalizedWord) {
+          const penalizedDisplay = normalizePersonalizationWord(
+            rawEvent.penalizedWordDisplay,
+            language,
+          );
+          validPenalizedWord = penalized.normalizedWord;
+          validPenalizedWordDisplay =
+            penalizedDisplay && penalizedDisplay.normalizedWord === penalized.normalizedWord
+              ? penalizedDisplay.display
+              : penalized.display;
+          validPenalizedWordDelta = rawEvent.penalizedWordDelta;
+        }
+      }
+      let validPenalizedBigramKey: string | undefined;
+      let validPenalizedBigramDelta: number | undefined;
+      if (
+        typeof rawEvent.penalizedBigramKey === "string" &&
+        isPositiveFiniteNumber(rawEvent.penalizedBigramDelta)
+      ) {
+        const parsed = parsePersonalizationBigramKey(rawEvent.penalizedBigramKey);
+        const prev = parsed ? normalizePersonalizationWord(parsed[0], language) : null;
+        const target = parsed ? normalizePersonalizationWord(parsed[1], language) : null;
+        if (
+          parsed &&
+          prev &&
+          target &&
+          prev.normalizedWord === parsed[0] &&
+          target.normalizedWord === parsed[1]
+        ) {
+          validPenalizedBigramKey = formatPersonalizationBigramKey(
+            prev.normalizedWord,
+            target.normalizedWord,
+          );
+          validPenalizedBigramDelta = rawEvent.penalizedBigramDelta;
+        }
+      }
       const sanitizedEvent: PersonalizationRecentEvent = {
         language,
         normalizedWord: normalized.normalizedWord,
         ...(validBigramKey ? { bigramKey: validBigramKey } : {}),
+        ...(validPenalizedWord && validPenalizedWordDelta
+          ? {
+              penalizedWord: validPenalizedWord,
+              penalizedWordDisplay: validPenalizedWordDisplay,
+              penalizedWordDelta: validPenalizedWordDelta,
+            }
+          : {}),
+        ...(validPenalizedBigramKey && validPenalizedBigramDelta
+          ? {
+              penalizedBigramKey: validPenalizedBigramKey,
+              penalizedBigramDelta: validPenalizedBigramDelta,
+            }
+          : {}),
         acceptedAtMs: rawEvent.acceptedAtMs,
         applied: rawEvent.applied,
       };

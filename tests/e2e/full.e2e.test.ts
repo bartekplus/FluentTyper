@@ -2861,6 +2861,32 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
             },
             { timeoutMs: suiteTimeout(5000, 10000) },
           );
+          if (!isFirefox()) {
+            await optionsPage.setViewport({ width: 400, height: 800 });
+            const narrowLayout = await optionsPage.evaluate(() => {
+              const row = document.querySelector("#personalizationWordsRoot .domain-table-row");
+              const name = row?.querySelector(".domain-table-name")?.getBoundingClientRect();
+              const hint = row?.querySelector(".domain-table-hint")?.getBoundingClientRect();
+              const removeBtn = row?.querySelector("button")?.getBoundingClientRect();
+              if (!name || !hint || !removeBtn) {
+                return null;
+              }
+              const overlaps = (a: DOMRect, b: DOMRect) =>
+                a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+              return {
+                nameAboveHint: name.bottom <= hint.top + 1,
+                nameOverlapsHint: overlaps(name, hint),
+                nameOverlapsButton: overlaps(name, removeBtn),
+                hintOverlapsButton: overlaps(hint, removeBtn),
+              };
+            });
+            expect(narrowLayout).toEqual({
+              nameAboveHint: true,
+              nameOverlapsHint: false,
+              nameOverlapsButton: false,
+              hintOverlapsButton: false,
+            });
+          }
           await optionsPage.waitForSelector('input[type="button"][value="Clear learned words"]', {
             timeout: suiteTimeout(5000, 10000),
           });
