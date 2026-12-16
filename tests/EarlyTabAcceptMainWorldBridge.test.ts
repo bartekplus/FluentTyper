@@ -1,5 +1,6 @@
 import { createEditor, setCaret } from "./codeContextTestUtils";
 import { afterEach, beforeEach, describe, expect, jest, test, type Mock } from "bun:test";
+import { installMainWorldStartController } from "../src/adapters/chrome/content-script/MainWorldStartController";
 import {
   EARLY_TAB_ACCEPT_BRIDGE_TARGET_ATTR,
   EARLY_TAB_ACCEPT_ENTRY_ID_ATTR,
@@ -7,6 +8,10 @@ import {
   EARLY_TAB_ACCEPT_MESSAGE_TYPE,
   EARLY_TAB_ACCEPT_VISIBLE_ATTR,
 } from "../src/adapters/chrome/content-script/suggestions/EarlyTabAcceptBridgeProtocol";
+import {
+  HOST_EDITOR_ENABLED_ATTR,
+  HOST_EDITOR_ENABLED_EVENT,
+} from "../src/adapters/chrome/content-script/suggestions/HostEditorBridgeProtocol";
 import {
   installEarlyTabAcceptMainWorldBridge,
   uninstallEarlyTabAcceptMainWorldBridge,
@@ -197,5 +202,96 @@ describe("EarlyTabAcceptMainWorldBridge", () => {
     document.body.append(createMenu("context"));
     setCaret(root.lastElementChild!.firstChild!);
     expect(pressTab(root).defaultPrevented).toBe(false);
+  });
+
+  test("falls back to the deep active element inside an open shadow root", () => {
+    const host = document.createElement("div");
+    document.body.append(host, createMenu("shadow"));
+    const shadow = host.attachShadow({ mode: "open" });
+    const editable = bridgeTarget("shadow", {}, createEditor("<p>hel</p>")) as HTMLElement;
+    editable.tabIndex = 0;
+    shadow.append(editable);
+    editable.focus();
+
+    // Dispatch from an unrelated element so composedPath does not contain the shadow target.
+    const keydown = pressTab(document.body);
+
+    expect(postMessageSpy).toHaveBeenCalledWith(acceptRequest("shadow"), "*");
+    expect(keydown.defaultPrevented).toBe(true);
+    host.remove();
+  });
+});
+
+describe("MainWorldStartController", () => {
+  test("preserves HOST_EDITOR_ENABLED_EVENT across document.open before and after enable", () => {
+    const doc = document.implementation.createHTMLDocument("frame");
+    const listeners = new Set<EventListenerOrEventListenerObject>();
+    const origAdd = doc.addEventListener.bind(doc);
+    const origRemove = doc.removeEventListener.bind(doc);
+    doc.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === HOST_EDITOR_ENABLED_EVENT) listeners.add(listener);
+      return origAdd(type, listener, options);
+    }) as typeof doc.addEventListener;
+    doc.removeEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | EventListenerOptions,
+    ) => {
+      if (type === HOST_EDITOR_ENABLED_EVENT) listeners.delete(listener);
+      return origRemove(type, listener, options);
+    }) as typeof doc.removeEventListener;
+    // Simulate browser document.open(): clear every listener registered on the document.
+    doc.open = (() => {
+      for (const listener of [...listeners]) {
+        origRemove(HOST_EDITOR_ENABLED_EVENT, listener);
+      }
+      listeners.clear();
+      return doc;
+    }) as typeof doc.open;
+
+    const stopDocs = jest.fn();
+    const stopWord = jest.fn();
+    const deps = {
+      prepareGoogleDocsAnnotation: jest.fn(),
+      installEarlyTabAcceptMainWorldBridge: jest.fn(),
+      uninstallEarlyTabAcceptMainWorldBridge: jest.fn(),
+      installGoogleDocsMainWorld: jest.fn(() => stopDocs),
+      installWordReviewMainWorld: jest.fn(() => stopWord),
+    };
+
+    const dispose = installMainWorldStartController(doc, deps);
+    try {
+      const dispatchEnabled = (enabled: boolean) => {
+        doc.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, String(enabled));
+        doc.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+        doc.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+      };
+
+      // 1. document.open() BEFORE first enable must not lose the enable listener.
+      doc.open();
+      dispatchEnabled(true);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(1);
+      expect(deps.installWordReviewMainWorld).toHaveBeenCalledTimes(1);
+
+      // 2. document.open() AFTER enable tears down active bridges and stays ready to re-enable.
+      doc.open();
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(2);
+      expect(stopWord).toHaveBeenCalledTimes(1);
+
+      dispatchEnabled(true);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(2);
+      expect(deps.installWordReviewMainWorld).toHaveBeenCalledTimes(2);
+
+      // 3. Disabling after document.open() still tears down cleanly.
+      dispatchEnabled(false);
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(3);
+      expect(stopWord).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
   });
 });

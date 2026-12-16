@@ -1,4 +1,5 @@
 import { TextTargetAdapter } from "./TextTargetAdapter";
+import { resolveSelectionRange } from "./ShadowSelection";
 import {
   SUGGESTION_MENU_LAYOUT_ATTR,
   SUGGESTION_MENU_PLACEMENT_ATTR,
@@ -213,21 +214,22 @@ export class SuggestionPositioningService {
   }
 
   private getContentEditableCaretRect(elem: HTMLElement): DOMRect | null {
-    const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0) {
+    const liveRange = resolveSelectionRange(elem);
+    if (!liveRange) {
       return elem.getBoundingClientRect();
     }
 
-    const range = textCaret(selection.getRangeAt(0).cloneRange());
+    const range = textCaret(liveRange.cloneRange());
     const rect =
       typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect() : null;
     // Measurement must not insert a marker into the host editor or change selection.
     if (!rect || rect.height === 0) return elem.getBoundingClientRect();
 
+    const anchorNode = liveRange.startContainer;
     const parent =
-      selection.anchorNode?.nodeType === Node.TEXT_NODE
-        ? selection.anchorNode.parentElement
-        : (selection.anchorNode as Element | null);
+      anchorNode.nodeType === Node.TEXT_NODE
+        ? anchorNode.parentElement
+        : (anchorNode as Element | null);
     if (!parent) {
       return rect;
     }
@@ -340,8 +342,7 @@ export class SuggestionPositioningService {
       return elem;
     }
 
-    const selection = window.getSelection();
-    const anchorNode = selection?.anchorNode ?? null;
+    const anchorNode = resolveSelectionRange(elem)?.startContainer ?? null;
     if (anchorNode && elem.contains(anchorNode)) {
       if (anchorNode.nodeType === Node.TEXT_NODE) {
         return anchorNode.parentElement ?? elem;

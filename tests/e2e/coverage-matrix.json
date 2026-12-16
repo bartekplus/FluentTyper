@@ -1854,7 +1854,7 @@
     },
     {
       "id": "shadow_dom_discovery",
-      "description": "Extension discovers and attaches to inputs inside open shadow roots, shows suggestions on typing.",
+      "description": "Extension discovers and attaches to inputs and contenteditable fields inside open shadow roots, shows suggestions on typing, and accepts suggestions via Tab, Enter and click using composed shadow selections.",
       "coverage": [
         {
           "layer": "unit",
@@ -1862,9 +1862,29 @@
           "test": "queryCandidates(%s host) reports and scans its shadow root"
         },
         {
+          "layer": "unit",
+          "file": "tests/TextTargetAdapter.test.ts",
+          "test": "reads composed shadow selection for contenteditable inside an open shadow root"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/ContentEditableAdapter.test.ts",
+          "test": "replaces text inside an open shadow root when Selection.getRangeAt retargets to the host"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/EarlyTabAcceptMainWorldBridge.test.ts",
+          "test": "falls back to the deep active element inside an open shadow root"
+        },
+        {
           "layer": "e2e-smoke",
           "file": "tests/e2e/smoke.e2e.test.ts",
           "test": "attaches to input inside open shadow root and shows suggestions on typing"
+        },
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Open shadow DOM contenteditable accepts suggestions by Tab, Enter and click"
         }
       ]
     },
@@ -5043,12 +5063,17 @@
     },
     {
       "id": "rewritten_document_restart",
-      "description": "When a page rewrites a document with document.open() (CKEditor 4 writes its editing frame so, also on setData), every listener in it is erased and its root element is replaced. FluentTyper then starts a new content script instance on the new document, which sends the enabled state to the main-world bridge again; a late config answer does not enable the old instance. Typing in the rewritten CKEditor 4 frame accepts a prediction with Tab.",
+      "description": "When a page rewrites a document with document.open() (CKEditor 4 writes its editing frame so, also on setData), every listener in it is erased and its root element is replaced. FluentTyper then starts a new content script instance on the new document, which sends the enabled state to both MAIN-world bridges again (including the document_start early Tab bridge whose listener survives document.open); a late config answer does not enable the old instance. Typing in the rewritten CKEditor 4 frame accepts a prediction with Tab.",
       "coverage": [
         {
           "layer": "unit",
           "file": "tests/content_script.behavior.test.ts",
           "test": "a rewritten document (document.open) starts a new instance that enables the host bridge again"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/EarlyTabAcceptMainWorldBridge.test.ts",
+          "test": "preserves HOST_EDITOR_ENABLED_EVENT across document.open before and after enable"
         },
         {
           "layer": "e2e-full",

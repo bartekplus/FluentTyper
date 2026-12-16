@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { ContentEditableAdapter } from "../src/adapters/chrome/content-script/suggestions/ContentEditableAdapter";
-import { createEditor, setCaret } from "./codeContextTestUtils";
+import { createEditor, setCaret, withProperty } from "./codeContextTestUtils";
 import { editorCapabilities } from "../src/adapters/chrome/content-script/suggestions/EditorCapabilities";
 import {
   HOST_EDITOR_REQUEST_ATTR,
@@ -851,5 +851,96 @@ test("a contenteditable write outside Quill sends no Quill history boundary", ()
   } finally {
     record.restore();
     editable.remove();
+  }
+});
+
+test("replaces text inside an open shadow root when Selection.getRangeAt retargets to the host", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const shadow = host.attachShadow({ mode: "open" });
+  const editable = createEditor("<p>fun</p>");
+  editable.tabIndex = 0;
+  shadow.append(editable);
+  editable.focus();
+
+  const textNode = editable.firstElementChild!.firstChild!;
+  const selection = document.getSelection()!;
+  const hostRange = document.createRange();
+  hostRange.selectNode(host);
+  let composed = {
+    startContainer: textNode as Node,
+    startOffset: 3,
+    endContainer: textNode as Node,
+    endOffset: 3,
+  };
+  const setBaseAndExtent = (
+    anchorNode: Node,
+    anchorOffset: number,
+    focusNode: Node,
+    focusOffset: number,
+  ) => {
+    composed = {
+      startContainer: anchorNode,
+      startOffset: anchorOffset,
+      endContainer: focusNode,
+      endOffset: focusOffset,
+    };
+  };
+  const origExecCommand = document.execCommand;
+  document.execCommand = ((command: string, _ui?: boolean, value?: string) => {
+    if (command !== "insertText") return false;
+    const range = document.createRange();
+    range.setStart(composed.startContainer, composed.startOffset);
+    range.setEnd(composed.endContainer, composed.endOffset);
+    range.deleteContents();
+    const inserted = document.createTextNode(value ?? "");
+    range.insertNode(inserted);
+    composed = {
+      startContainer: inserted,
+      startOffset: inserted.length,
+      endContainer: inserted,
+      endOffset: inserted.length,
+    };
+    return true;
+  }) as typeof document.execCommand;
+
+  try {
+    withProperty(selection, "rangeCount", 1, () => {
+      withProperty(
+        selection,
+        "getRangeAt",
+        () => hostRange,
+        () => {
+          withProperty(
+            selection,
+            "getComposedRanges",
+            () => [composed],
+            () => {
+              withProperty(selection, "setBaseAndExtent", setBaseAndExtent, () => {
+                const adapter = new ContentEditableAdapter();
+                expect(adapter.getBlockContext(editable)).toEqual({
+                  beforeCursor: "fun",
+                  afterCursor: "",
+                });
+                const result = adapter.replaceTextByOffsets(editable, 0, 3, "function ", 9, {
+                  scopeRoot: editable.firstElementChild as HTMLElement,
+                });
+                expect(result).toEqual({
+                  appliedBy: "fallback-dom",
+                  didMutateDom: true,
+                  didDispatchInput: false,
+                  nativeUndo: true,
+                });
+                expect(editable.textContent).toBe("function ");
+                expect(composed.startOffset).toBe(9);
+              });
+            },
+          );
+        },
+      );
+    });
+  } finally {
+    document.execCommand = origExecCommand;
+    host.remove();
   }
 });
