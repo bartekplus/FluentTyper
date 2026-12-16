@@ -4,9 +4,15 @@ export interface PersonalizationWord {
   updatedAtMs: number;
 }
 
+export interface PersonalizationBigram {
+  score: number;
+  updatedAtMs: number;
+}
+
 export interface PersonalizationRecentEvent {
   language: string;
   normalizedWord: string;
+  bigramKey?: string;
   acceptedAtMs: number;
   applied: boolean;
 }
@@ -14,12 +20,26 @@ export interface PersonalizationRecentEvent {
 export interface PersonalizationStoreV1 {
   version: 1;
   languages: Record<string, Record<string, PersonalizationWord>>;
+  bigrams?: Record<string, Record<string, PersonalizationBigram>>;
   recentEvents: Record<string, PersonalizationRecentEvent>;
 }
 
 export type PersonalizationRankingSnapshot = Readonly<
   Record<string, Readonly<Record<string, Readonly<PersonalizationWord>>>>
 >;
+
+export type PersonalizationBigramSnapshot = Readonly<
+  Record<string, Readonly<Record<string, Readonly<PersonalizationBigram>>>>
+>;
+
+export interface PersonalizationWordSummary {
+  language: string;
+  normalizedWord: string;
+  display: string;
+  effectiveScore: number;
+  updatedAtMs: number;
+  promoted: boolean;
+}
 
 export type PersonalizationEvent =
   | {
@@ -28,6 +48,8 @@ export type PersonalizationEvent =
       suggestion: string;
       triggerText: string;
       language: string;
+      previousWord?: string;
+      rejectedTopSuggestion?: string;
     }
   | {
       eventType: "suggestion_reverted";
@@ -36,8 +58,13 @@ export type PersonalizationEvent =
 
 export interface RankedCandidateOptions {
   candidates: readonly string[];
+  candidateProbabilities?: readonly (number | undefined)[];
   language: string;
   snapshot: PersonalizationRankingSnapshot;
+  bigramSnapshot?: PersonalizationBigramSnapshot;
   nowMs: number;
   pinnedCandidates?: ReadonlySet<string>;
+  prefix?: string;
+  previousWord?: string;
+  maxInjected?: number;
 }

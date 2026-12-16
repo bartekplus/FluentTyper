@@ -1,6 +1,7 @@
 import { defineOwnProperty, hasControlCharacter, isFiniteNumber, isObjectRecord } from "../guards";
 import { SUPPORTED_LANGUAGES } from "../lang";
 import type {
+  PersonalizationBigram,
   PersonalizationRecentEvent,
   PersonalizationStoreV1,
   PersonalizationWord,
@@ -9,7 +10,16 @@ import type {
 const PERSONALIZATION_STORE_VERSION = 1 as const;
 export const PERSONALIZATION_DECAY_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 export const PERSONALIZATION_MAX_WORDS_PER_LANGUAGE = 500;
+export const PERSONALIZATION_MAX_BIGRAMS_PER_LANGUAGE = 500;
+// Two recent acceptances sum to slightly below 2 because decay applies to every elapsed ms.
+// A 1.5 threshold keeps a single acceptance (<= 1.0) ineligible while letting 2 recent
+// acceptances qualify reliably.
+export const PERSONALIZATION_PROMOTION_THRESHOLD = 1.5;
+export const PERSONALIZATION_OVERRIDE_PENALTY = 0.5;
 const PERSONALIZATION_MAX_RECENT_EVENTS = 100;
+const STANDALONE_WORD_REGEX = /^[\p{L}\p{M}]+(?:['\u2019-][\p{L}\p{M}]+)*$/u;
+const PRECEDING_WORD_REGEX =
+  /(?:^|[\s\u00a0])([\p{L}\p{M}]+(?:['\u2019-][\p{L}\p{M}]+)*)[\s\u00a0]+$/u;
 
 export function createEmptyPersonalizationStore(): PersonalizationStoreV1 {
   return {
@@ -19,7 +29,7 @@ export function createEmptyPersonalizationStore(): PersonalizationStoreV1 {
   };
 }
 
-function isPersonalizationLanguage(language: unknown): language is string {
+export function isPersonalizationLanguage(language: unknown): language is string {
   return (
     typeof language === "string" &&
     language !== "auto_detect" &&
@@ -54,6 +64,100 @@ export function normalizePersonalizationWord(
   };
 }
 
+export function normalizePersonalizationPrefix(prefix: unknown, language: string): string {
+  if (typeof prefix !== "string" || !isPersonalizationLanguage(language)) {
+    return "";
+  }
+  const trimmed = prefix.replace(/^[\s\u00a0]+|[\s\u00a0]+$/gu, "").normalize("NFC");
+  if (trimmed.length === 0 || /\s|\u00a0/u.test(trimmed)) {
+    return "";
+  }
+  return trimmed.toLocaleLowerCase(resolveLocale(language)).normalize("NFC");
+}
+
+function hasInternalUppercase(value: string): boolean {
+  return /\p{Lu}/u.test(value.slice(1));
+}
+
+/**
+ * Picks the display form to persist: keeps intentional internal/all-caps casing ("GitHub", "API")
+ * and prevents a sentence-start capitalized acceptance ("Hello") from overwriting lowercase "hello".
+ */
+export function choosePersonalizationDisplay(
+  existingDisplay: string | undefined,
+  incomingDisplay: string,
+  normalizedWord: string,
+): string {
+  if (!existingDisplay) {
+    return incomingDisplay;
+  }
+  if (hasInternalUppercase(incomingDisplay) || incomingDisplay === normalizedWord) {
+    return incomingDisplay;
+  }
+  if (existingDisplay === normalizedWord || hasInternalUppercase(existingDisplay)) {
+    return existingDisplay;
+  }
+  return incomingDisplay;
+}
+
+/**
+ * Resolves the surface form for a learned word injected outside Presage's top-10 pool.
+ * Keeps intentional casing ("GitHub", "API") and uses lowercase otherwise so sentence-start
+ * capitalization does not leak mid-sentence.
+ */
+export function resolveInjectedCandidateText(
+  normalizedWord: string,
+  display: string | undefined,
+): string {
+  return display && hasInternalUppercase(display) ? display : normalizedWord;
+}
+
+export function formatPersonalizationBigramKey(previousWord: string, word: string): string {
+  return `${previousWord} ${word}`;
+}
+
+export function parsePersonalizationBigramKey(key: string): [string, string] | null {
+  const parts = key.split(" ");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return null;
+  }
+  return [parts[0], parts[1]];
+}
+
+export function extractPreviousWordFromBeforeCursor(
+  beforeCursor: string,
+  triggerText: string,
+): string | undefined {
+  if (typeof beforeCursor !== "string" || beforeCursor.length === 0) {
+    return undefined;
+  }
+  const prefix =
+    triggerText.length > 0 && beforeCursor.endsWith(triggerText)
+      ? beforeCursor.slice(0, -triggerText.length)
+      : beforeCursor;
+  const match = PRECEDING_WORD_REGEX.exec(prefix);
+  return match?.[1];
+}
+
+export function extractPreviousWordFromPredictionInput(
+  predictionInput: string,
+  hasCurrentToken: boolean,
+): string | undefined {
+  if (typeof predictionInput !== "string") {
+    return undefined;
+  }
+  const trimmed = predictionInput.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const tokens = trimmed.split(/\s+/u);
+  const candidate = hasCurrentToken ? tokens.at(-2) : tokens.at(-1);
+  if (!candidate || !STANDALONE_WORD_REGEX.test(candidate)) {
+    return undefined;
+  }
+  return candidate;
+}
+
 export function calculateEffectivePersonalizationScore(
   word: Pick<PersonalizationWord, "score" | "updatedAtMs">,
   nowMs: number,
@@ -62,13 +166,14 @@ export function calculateEffectivePersonalizationScore(
   return word.score * Math.exp(-elapsedMs / PERSONALIZATION_DECAY_WINDOW_MS);
 }
 
-export function prunePersonalizationLanguage(
-  words: Record<string, PersonalizationWord>,
+export function prunePersonalizationEntries<T extends { score: number; updatedAtMs: number }>(
+  entriesMap: Record<string, T>,
+  maxEntries: number,
   nowMs: number,
-): Record<string, PersonalizationWord> {
-  const entries = Object.entries(words);
-  if (entries.length <= PERSONALIZATION_MAX_WORDS_PER_LANGUAGE) {
-    return { ...words };
+): Record<string, T> {
+  const entries = Object.entries(entriesMap);
+  if (entries.length <= maxEntries) {
+    return { ...entriesMap };
   }
 
   entries.sort((left, right) => {
@@ -77,7 +182,21 @@ export function prunePersonalizationLanguage(
       calculateEffectivePersonalizationScore(left[1], nowMs);
     return scoreDelta !== 0 ? scoreDelta : right[1].updatedAtMs - left[1].updatedAtMs;
   });
-  return Object.fromEntries(entries.slice(0, PERSONALIZATION_MAX_WORDS_PER_LANGUAGE));
+  return Object.fromEntries(entries.slice(0, maxEntries));
+}
+
+export function prunePersonalizationLanguage(
+  words: Record<string, PersonalizationWord>,
+  nowMs: number,
+): Record<string, PersonalizationWord> {
+  return prunePersonalizationEntries(words, PERSONALIZATION_MAX_WORDS_PER_LANGUAGE, nowMs);
+}
+
+export function prunePersonalizationBigrams(
+  bigrams: Record<string, PersonalizationBigram>,
+  nowMs: number,
+): Record<string, PersonalizationBigram> {
+  return prunePersonalizationEntries(bigrams, PERSONALIZATION_MAX_BIGRAMS_PER_LANGUAGE, nowMs);
 }
 
 export function sanitizePersonalizationStore(
@@ -123,6 +242,49 @@ export function sanitizePersonalizationStore(
     }
   }
 
+  const bigrams: NonNullable<PersonalizationStoreV1["bigrams"]> = {};
+  if (isObjectRecord(value.bigrams)) {
+    for (const [language, rawBigrams] of Object.entries(value.bigrams)) {
+      if (!isPersonalizationLanguage(language) || !isObjectRecord(rawBigrams)) {
+        continue;
+      }
+      const languageBigrams: Record<string, PersonalizationBigram> = {};
+      for (const [rawKey, rawBigram] of Object.entries(rawBigrams)) {
+        if (!isObjectRecord(rawBigram)) {
+          continue;
+        }
+        const parsed = parsePersonalizationBigramKey(rawKey);
+        if (!parsed) {
+          continue;
+        }
+        const prev = normalizePersonalizationWord(parsed[0], language);
+        const target = normalizePersonalizationWord(parsed[1], language);
+        if (
+          !prev ||
+          !target ||
+          prev.normalizedWord !== parsed[0] ||
+          target.normalizedWord !== parsed[1] ||
+          !isPositiveFiniteNumber(rawBigram.score) ||
+          !isValidTimestamp(rawBigram.updatedAtMs)
+        ) {
+          continue;
+        }
+        defineOwnProperty(
+          languageBigrams,
+          formatPersonalizationBigramKey(prev.normalizedWord, target.normalizedWord),
+          {
+            score: rawBigram.score,
+            updatedAtMs: rawBigram.updatedAtMs,
+          },
+        );
+      }
+      const pruned = prunePersonalizationBigrams(languageBigrams, nowMs);
+      if (Object.keys(pruned).length > 0) {
+        bigrams[language] = pruned;
+      }
+    }
+  }
+
   const recentEvents: Record<string, PersonalizationRecentEvent> = {};
   if (isObjectRecord(value.recentEvents)) {
     for (const [eventId, rawEvent] of Object.entries(value.recentEvents)) {
@@ -141,18 +303,37 @@ export function sanitizePersonalizationStore(
       if (!normalized || normalized.normalizedWord !== rawEvent.normalizedWord) {
         continue;
       }
-      defineOwnProperty(recentEvents, eventId, {
+      let validBigramKey: string | undefined;
+      if (typeof rawEvent.bigramKey === "string") {
+        const parsed = parsePersonalizationBigramKey(rawEvent.bigramKey);
+        const prev = parsed ? normalizePersonalizationWord(parsed[0], language) : null;
+        if (
+          parsed &&
+          prev &&
+          prev.normalizedWord === parsed[0] &&
+          parsed[1] === normalized.normalizedWord
+        ) {
+          validBigramKey = formatPersonalizationBigramKey(
+            prev.normalizedWord,
+            normalized.normalizedWord,
+          );
+        }
+      }
+      const sanitizedEvent: PersonalizationRecentEvent = {
         language,
         normalizedWord: normalized.normalizedWord,
+        ...(validBigramKey ? { bigramKey: validBigramKey } : {}),
         acceptedAtMs: rawEvent.acceptedAtMs,
         applied: rawEvent.applied,
-      });
+      };
+      defineOwnProperty(recentEvents, eventId, sanitizedEvent);
     }
   }
 
   return {
     version: PERSONALIZATION_STORE_VERSION,
     languages,
+    ...(Object.keys(bigrams).length > 0 ? { bigrams } : {}),
     recentEvents: trimRecentEvents(recentEvents),
   };
 }

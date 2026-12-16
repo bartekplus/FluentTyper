@@ -918,6 +918,8 @@ export class SuggestionManagerRuntime {
       recordSuggestionAccepted: (context) => this.telemetry.recordSuggestionAccepted(context),
       recordPersonalizationAccepted: (context) =>
         this.personalization.recordSuggestionAccepted(context),
+      recordPersonalizationReverted: (eventId) =>
+        this.personalization.recordSuggestionReverted(eventId),
       getLang: () => this.lang,
       insertSpaceAfterAutocomplete: this.options.insertSpaceAfterAutocomplete,
     });

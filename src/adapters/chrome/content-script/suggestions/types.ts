@@ -98,6 +98,8 @@ export interface SuggestionPersonalization {
     suggestion: string;
     triggerText: string;
     language: string;
+    previousWord?: string;
+    rejectedTopSuggestion?: string;
   }): string;
   recordSuggestionReverted(eventId: string): void;
 }
@@ -240,7 +242,10 @@ export interface SuggestionEntrySessionOptions {
     suggestion: string;
     triggerText: string;
     language: string;
+    previousWord?: string;
+    rejectedTopSuggestion?: string;
   }) => string;
+  recordPersonalizationReverted?: (eventId: string) => void;
   getLang: () => string;
   insertSpaceAfterAutocomplete: boolean;
 }

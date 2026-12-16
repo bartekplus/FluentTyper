@@ -23,7 +23,14 @@ class NativePredictions {
     return this.predictions.length;
   }
   get(idx) {
-    return { prediction: this.predictions[idx], probability: 1.0 / idx };
+    const entry = this.predictions[idx];
+    if (entry && typeof entry === "object") {
+      return {
+        prediction: entry.prediction,
+        probability: typeof entry.probability === "number" ? entry.probability : 1.0 / (idx + 1),
+      };
+    }
+    return { prediction: entry, probability: 1.0 / (idx + 1) };
   }
 }
 

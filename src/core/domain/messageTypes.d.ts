@@ -284,6 +284,14 @@ export type Message =
       context: Record<string, never>;
     }
   | {
+      command: "CMD_OPTIONS_GET_PERSONALIZATION_WORDS";
+      context: Record<string, never>;
+    }
+  | {
+      command: "CMD_OPTIONS_REMOVE_PERSONALIZATION_WORD";
+      context: { language: string; normalizedWord: string };
+    }
+  | {
       command: "CMD_OPTIONS_GET_PREDICTOR_DEBUG_SNAPSHOT";
       context: Record<string, never>;
     }

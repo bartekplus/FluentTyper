@@ -108,4 +108,60 @@ describe("PresageHandler live personalized ranking", () => {
 
     expect(result.predictions).toEqual(["then", "the", "that"]);
   });
+
+  test("keeps strong grammatical and typo context intact even for heavily learned words", async () => {
+    const handler = await createLiveHandler({
+      getPersonalizationSnapshot: () => ({
+        en_US: {
+          these: { display: "these", score: 100, updatedAtMs: 1_000 },
+          tech: { display: "tech", score: 100, updatedAtMs: 1_000 },
+        },
+      }),
+      now: () => 1_000,
+    });
+    handler.setConfig({
+      ...createLiveConfig([]),
+      numSuggestions: 3,
+      insertSpaceAfterAutocomplete: false,
+      personalizationEnabled: true,
+    });
+
+    const grammatical = await runPrediction(handler, "went to th", "", "en_US");
+    expect(grammatical.predictions[0]).toBe("the");
+
+    const typo = await runPrediction(handler, "i went to teh", "", "en_US");
+    expect(typo.predictions[0]).toBe("the");
+  });
+
+  test("injects learned uncommon words outside Presage's top 10 and promotes learned bigrams", async () => {
+    const handler = await createLiveHandler({
+      getPersonalizationSnapshot: () => ({
+        en_US: {
+          kubernetes: { display: "kubernetes", score: 3, updatedAtMs: 1_000 },
+          regards: { display: "regards", score: 2, updatedAtMs: 1_000 },
+        },
+      }),
+      getPersonalizationBigramSnapshot: () => ({
+        en_US: {
+          "best regards": { score: 2, updatedAtMs: 1_000 },
+        },
+      }),
+      now: () => 1_000,
+    });
+    handler.setConfig({
+      ...createLiveConfig([]),
+      numSuggestions: 3,
+      insertSpaceAfterAutocomplete: false,
+      personalizationEnabled: true,
+    });
+
+    const uncommon = await runPrediction(handler, "ku", "", "en_US");
+    expect(uncommon.predictions[0]).toBe("kubernetes");
+
+    const bigramInContext = await runPrediction(handler, "best r", "", "en_US");
+    expect(bigramInContext.predictions[0]).toBe("regards");
+
+    const bigramOutOfContext = await runPrediction(handler, "went to r", "", "en_US");
+    expect(bigramOutOfContext.predictions[0]).not.toBe("regards");
+  });
 });

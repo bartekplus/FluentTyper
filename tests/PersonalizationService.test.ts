@@ -228,6 +228,120 @@ describe("PersonalizationService", () => {
     });
     expect(backend.writes).toBe(1);
   });
+
+  test("two acceptances separated by realistic time qualify for promotion", async () => {
+    let nowMs = 1_000;
+    const service = new PersonalizationService({
+      repository: new PersonalizationRepository(new CountingMemoryStorageBackend()),
+      isEnabled: () => true,
+      now: () => nowMs,
+    });
+
+    await service.accept(accepted("first", "kubernetes"));
+    nowMs += 7 * 24 * 60 * 60 * 1000; // 7 days later
+    await service.accept(accepted("second", "kubernetes"));
+
+    const words = await service.listWords(nowMs + 5_000);
+    expect(words).toHaveLength(1);
+    expect(words[0].normalizedWord).toBe("kubernetes");
+    expect(words[0].promoted).toBe(true);
+  });
+
+  test("tracks bigrams, persists them across restart, and reverses them on undo", async () => {
+    const backend = new CountingMemoryStorageBackend();
+    const repository = new PersonalizationRepository(backend);
+    const service = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept({ ...accepted("b1", "regards"), previousWord: "Best" });
+    await service.accept({ ...accepted("b2", "regards"), previousWord: "best" });
+    expect(service.getBigramSnapshot().en_US["best regards"].score).toBe(2);
+
+    const restarted = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+    await restarted.initialize();
+    expect(restarted.getBigramSnapshot().en_US["best regards"].score).toBe(2);
+
+    expect(await restarted.revert("b2")).toBe(true);
+    expect(restarted.getBigramSnapshot().en_US["best regards"].score).toBeCloseTo(1, 5);
+    expect(await restarted.revert("b1")).toBe(true);
+    expect(restarted.getBigramSnapshot()).toEqual({});
+  });
+
+  test("gently penalizes a skipped promoted top suggestion without touching unpromoted words", async () => {
+    const service = new PersonalizationService({
+      repository: new PersonalizationRepository(new CountingMemoryStorageBackend()),
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    // Promote "these" (score 2) and leave "once" unpromoted (score 1).
+    await service.accept({ ...accepted("t1", "these"), previousWord: "in" });
+    await service.accept({ ...accepted("t2", "these"), previousWord: "in" });
+    await service.accept(accepted("o1", "once"));
+
+    await service.accept({
+      ...accepted("pick-the", "the"),
+      previousWord: "in",
+      rejectedTopSuggestion: "these",
+    });
+    expect(service.getRankingSnapshot().en_US.these.score).toBeCloseTo(1.5, 5);
+    expect(service.getBigramSnapshot().en_US["in these"].score).toBeCloseTo(1.5, 5);
+
+    // Skipping an unpromoted word does not penalize it.
+    await service.accept({
+      ...accepted("pick-other", "other"),
+      rejectedTopSuggestion: "once",
+    });
+    expect(service.getRankingSnapshot().en_US.once.score).toBe(1);
+  });
+
+  test("lists and removes individual learned words along with matching target bigrams", async () => {
+    const backend = new CountingMemoryStorageBackend();
+    const repository = new PersonalizationRepository(backend);
+    const service = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept({ ...accepted("e1", "regards"), previousWord: "best" });
+    await service.accept({ ...accepted("e2", "regards"), previousWord: "best" });
+    await service.accept(accepted("e3", "hello"));
+
+    const before = await service.listWords(1_000);
+    expect(before.map((item) => item.normalizedWord)).toEqual(["regards", "hello"]);
+    expect(before[0].promoted).toBe(true);
+    expect(before[1].promoted).toBe(false);
+
+    expect(await service.removeWord("en_US", "regards")).toBe(true);
+    expect(await service.removeWord("en_US", "missing")).toBe(false);
+    expect(service.getRankingSnapshot().en_US.regards).toBeUndefined();
+    expect(service.getBigramSnapshot()).toEqual({});
+    expect((await service.listWords(1_000)).map((item) => item.normalizedWord)).toEqual(["hello"]);
+  });
+
+  test("preserves lowercase display against sentence-start capitalization and keeps internal caps", async () => {
+    const service = new PersonalizationService({
+      repository: new PersonalizationRepository(new CountingMemoryStorageBackend()),
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept(accepted("h1", "hello"));
+    await service.accept(accepted("h2", "Hello"));
+    expect(service.getRankingSnapshot().en_US.hello.display).toBe("hello");
+
+    await service.accept(accepted("g1", "github"));
+    await service.accept(accepted("g2", "GitHub"));
+    expect(service.getRankingSnapshot().en_US.github.display).toBe("GitHub");
+  });
 });
 
 describe("PersonalizationRepository", () => {

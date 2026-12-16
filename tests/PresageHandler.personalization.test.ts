@@ -117,4 +117,74 @@ describe("PresageHandler personalized candidate pool", () => {
       predictions: ["Gamma ", "Alpha "],
     });
   });
+
+  test("does not disable personalization on next-word prediction after a text expansion shortcut", async () => {
+    mod.PresageCallback.predictions = ["alpha", "gamma"];
+    const snapshotProvider = jest.fn(() => ({
+      en_US: {
+        gamma: { display: "gamma", score: 5, updatedAtMs: 1_000 },
+      },
+    }));
+    const handler = new PresageHandler(mod, {
+      getPersonalizationSnapshot: snapshotProvider,
+      now: () => 1_000,
+    });
+    handler.setConfig(
+      createConfig({
+        minWordLengthToPredict: 0,
+        personalizationEnabled: true,
+        textExpansions: [["asap", "expansion output" as unknown as object]],
+      }),
+    );
+
+    await expect(runPrediction(handler, "asap ", "", "en_US")).resolves.toEqual({
+      predictions: ["gamma", "alpha"],
+    });
+    expect(snapshotProvider).toHaveBeenCalledTimes(1);
+  });
+
+  test("injects a learned word missing from Presage's candidates on 2+ char prefix", async () => {
+    mod.PresageCallback.predictions = ["kurdish", "kuwait"];
+    const handler = new PresageHandler(mod, {
+      getPersonalizationSnapshot: () => ({
+        en_US: {
+          kubernetes: { display: "kubernetes", score: 4, updatedAtMs: 1_000 },
+        },
+      }),
+      now: () => 1_000,
+    });
+    handler.setConfig(createConfig({ personalizationEnabled: true }));
+
+    await expect(runPrediction(handler, "ku", "", "en_US")).resolves.toEqual({
+      predictions: ["kubernetes", "kurdish"],
+    });
+  });
+
+  test("uses Presage probabilities and bigram context when ranking", async () => {
+    mod.PresageCallback.predictions = [
+      { prediction: "the", probability: 8.45e-2 },
+      { prediction: "these", probability: 1.26e-4 },
+    ];
+    const handler = new PresageHandler(mod, {
+      getPersonalizationSnapshot: () => ({
+        en_US: {
+          these: { display: "these", score: 50, updatedAtMs: 1_000 },
+        },
+      }),
+      getPersonalizationBigramSnapshot: () => ({
+        en_US: {
+          "in these": { score: 5, updatedAtMs: 1_000 },
+        },
+      }),
+      now: () => 1_000,
+    });
+    handler.setConfig(createConfig({ personalizationEnabled: true }));
+
+    await expect(runPrediction(handler, "went to th", "", "en_US")).resolves.toEqual({
+      predictions: ["the", "these"],
+    });
+    await expect(runPrediction(handler, "in th", "", "en_US")).resolves.toEqual({
+      predictions: ["these", "the"],
+    });
+  });
 });

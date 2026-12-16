@@ -10,6 +10,7 @@ import {
 } from "@core/domain/grammar/review/reviewCatalog";
 import {
   DEFAULT_DEBUG_PRESAGE_PREDICTOR_ENABLED,
+  DEFAULT_PERSONALIZATION_ENABLED,
   DEFAULT_TEXT_EXPANSIONS,
 } from "@core/domain/constants";
 import type { SettingField } from "@core/domain/contracts/settings";
@@ -95,7 +96,7 @@ export class CoreSettingsRepository extends SettingsRepositoryBase {
   }
 
   async getPersonalizationEnabled(): Promise<boolean> {
-    return this.getBooleanField("personalizationEnabled");
+    return this.getBooleanField("personalizationEnabled", DEFAULT_PERSONALIZATION_ENABLED);
   }
 
   async getEmojiSuggestions(): Promise<boolean> {

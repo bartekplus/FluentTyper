@@ -30,6 +30,8 @@ import {
   CMD_OPTIONS_PAGE_CONFIG_CHANGE,
   CMD_OPTIONS_RESET_PRODUCTIVITY_STATS,
   CMD_OPTIONS_CLEAR_PERSONALIZATION,
+  CMD_OPTIONS_GET_PERSONALIZATION_WORDS,
+  CMD_OPTIONS_REMOVE_PERSONALIZATION_WORD,
   CMD_POPUP_ACK_DONATION_MILESTONE,
   CMD_POPUP_ACK_WEEKLY_RECAP,
   CMD_POPUP_GET_PRODUCTIVITY_STATS,
@@ -90,6 +92,8 @@ const ROUTED_MESSAGE_COMMANDS = [
   CMD_POPUP_ACK_DONATION_MILESTONE,
   CMD_OPTIONS_RESET_PRODUCTIVITY_STATS,
   CMD_OPTIONS_CLEAR_PERSONALIZATION,
+  CMD_OPTIONS_GET_PERSONALIZATION_WORDS,
+  CMD_OPTIONS_REMOVE_PERSONALIZATION_WORD,
   CMD_OPTIONS_GET_PREDICTOR_DEBUG_SNAPSHOT,
   CMD_OPTIONS_GET_OBSERVABILITY_SNAPSHOT,
   CMD_OPTIONS_CLEAR_OBSERVABILITY_EVENTS,
@@ -279,6 +283,17 @@ export class MessageRouter {
       [CMD_OPTIONS_CLEAR_PERSONALIZATION]: async ({ sendResponse, worker }) => {
         await worker.personalizationService.clear();
         sendResponse({ ok: true });
+      },
+      [CMD_OPTIONS_GET_PERSONALIZATION_WORDS]: async ({ sendResponse, worker }) => {
+        const words = await worker.personalizationService.listWords();
+        sendResponse({ ok: true, words });
+      },
+      [CMD_OPTIONS_REMOVE_PERSONALIZATION_WORD]: async ({ request, sendResponse, worker }) => {
+        const removed = await worker.personalizationService.removeWord(
+          request.context.language,
+          request.context.normalizedWord,
+        );
+        sendResponse({ ok: true, removed });
       },
       [CMD_OPTIONS_GET_PREDICTOR_DEBUG_SNAPSHOT]: async ({ sendResponse, worker }) => {
         await worker.predictionManager.initialize();

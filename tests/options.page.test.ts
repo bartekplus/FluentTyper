@@ -77,10 +77,13 @@ describe("options page scripts", () => {
     }
   });
 
-  test("exposes opt-in personalization and a separate clear action", async () => {
+  test("exposes default-on personalization, learned-word list, and a separate clear action", async () => {
     const { manifest } = await import("../src/ui/options/settingsManifest.js");
     const personalization = manifest.settings.find(
       (setting) => setting.name === "personalizationEnabled",
+    );
+    const wordsPanel = manifest.settings.find(
+      (setting) => setting.name === "personalizationWordsPanel",
     );
     const clearAction = manifest.settings.find(
       (setting) => setting.name === "clearPersonalizationButton",
@@ -89,11 +92,16 @@ describe("options page scripts", () => {
     expect(personalization).toEqual(
       expect.objectContaining({
         type: "checkbox",
-        default: false,
+        default: true,
       }),
     );
     expect("label" in personalization! && personalization.label).toContain(
       "Learn from accepted suggestions",
+    );
+    expect(wordsPanel).toEqual(
+      expect.objectContaining({
+        type: "description",
+      }),
     );
     expect(clearAction).toEqual(
       expect.objectContaining({

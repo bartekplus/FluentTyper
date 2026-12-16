@@ -1,6 +1,7 @@
 import { acceptKeyLabels } from "@core/domain/suggestionPopup/keyHints";
 import type { GrammarEventType } from "@core/domain/grammar/types";
 import type { PredictionInputAction } from "@core/domain/messageTypes";
+import { extractPreviousWordFromBeforeCursor } from "@core/domain/personalization/PersonalizationPolicy";
 import {
   SuggestionPredictionCoordinator,
   type PredictionSessionState,
@@ -130,6 +131,8 @@ interface Acceptance {
   insertedText: string;
   language: string;
   suggestion: string;
+  previousWord?: string;
+  rejectedTopSuggestion?: string;
   /** A snippet expansion: counted in telemetry, never learned as a word. */
   snippet: boolean;
 }
@@ -670,12 +673,21 @@ export class GoogleDocsAdapter {
     const edit = suggestion && this.completion(suggestion);
     if (!edit) return false;
     const context = snapshotContext(this.snapshot);
-    const acceptance = {
-      triggerText:
-        context.selectedText || this.prediction.findMentionToken(context.beforeCursor).token,
+    const triggerText =
+      context.selectedText || this.prediction.findMentionToken(context.beforeCursor).token;
+    const previousWord = extractPreviousWordFromBeforeCursor(context.beforeCursor, triggerText);
+    const topSuggestion = this.suggestions[0];
+    const rejectedTopSuggestion =
+      index > 0 && topSuggestion && topSuggestion !== suggestion && this.snippetShortcuts[0] == null
+        ? topSuggestion
+        : undefined;
+    const acceptance: Acceptance = {
+      triggerText,
       insertedText: edit.replacement,
-      language: this.options.lang,
+      language: this.suggestionsLanguage || this.options.lang,
       suggestion,
+      ...(previousWord ? { previousWord } : {}),
+      ...(rejectedTopSuggestion ? { rejectedTopSuggestion } : {}),
       snippet: this.snippetShortcuts[index] != null,
     };
     void this.apply(edit, acceptance);

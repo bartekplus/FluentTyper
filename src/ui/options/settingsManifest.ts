@@ -50,6 +50,7 @@ import {
   KEY_INLINE_SUGGESTION,
   KEY_PREFIX_ONLY_MODE,
   KEY_PERSONALIZATION_ENABLED,
+  DEFAULT_PERSONALIZATION_ENABLED,
   KEY_EMOJI_SUGGESTIONS,
   KEY_EMOJI_FIRST,
   DEFAULT_NUM_SUGGESTIONS,
@@ -286,7 +287,7 @@ const manifest: ManifestDefinition = {
         i18n.get("personalization_enabled_label"),
         i18n.get("personalization_enabled_desc"),
       ),
-      default: false,
+      default: DEFAULT_PERSONALIZATION_ENABLED,
     },
     {
       tab: "core_settings",
@@ -631,6 +632,13 @@ const manifest: ManifestDefinition = {
     {
       tab: "advanced_tab",
       group: i18n.get("config_data"),
+      name: "personalizationWordsPanel",
+      type: "description",
+      text: `<div id='personalizationWordsRoot'>${i18n.get("personalization_words_loading")}</div>`,
+    },
+    {
+      tab: "advanced_tab",
+      group: i18n.get("config_data"),
       name: "clearPersonalizationButton",
       type: "button",
       danger: true,
@@ -707,7 +715,12 @@ export const DATA_CARDS: ControlCardSpec[] = [
   {
     titleKey: "config_data",
     helpKey: "data_panel_transfer_copy",
-    keys: ["exportSettingButton", "importSettingButton", "clearPersonalizationButton"],
+    keys: [
+      "exportSettingButton",
+      "importSettingButton",
+      "personalizationWordsPanel",
+      "clearPersonalizationButton",
+    ],
   },
   {
     titleKey: "productivity_dashboard_group",

@@ -1906,7 +1906,7 @@
     },
     {
       "id": "personalized_suggestion_ranking",
-      "description": "Repeated local suggestion acceptance promotes an existing Presage candidate in later menu and inline results, persists across runtime restart, and remains isolated from disabled ordering.",
+      "description": "Repeated local suggestion acceptance blends with Presage probabilities and bigram context, injects learned words outside the top-10 pool, survives runtime restart, and remains isolated from disabled ordering.",
       "coverage": [
         {
           "layer": "unit",
@@ -1914,9 +1914,29 @@
           "test": "promotes eligible candidates by score without mutating input"
         },
         {
+          "layer": "unit",
+          "file": "tests/PersonalizationRanker.test.ts",
+          "test": "blends with Presage probabilities so strong context is not hijacked"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/PersonalizationRanker.test.ts",
+          "test": "injects eligible learned words missing from Presage's top-N pool on 2+ char prefix"
+        },
+        {
           "layer": "integration",
           "file": "tests/PresageHandler.live.test.ts",
           "test": "promotes an existing tenth Presage candidate before the visible cutoff"
+        },
+        {
+          "layer": "integration",
+          "file": "tests/PresageHandler.live.test.ts",
+          "test": "keeps strong grammatical and typo context intact even for heavily learned words"
+        },
+        {
+          "layer": "integration",
+          "file": "tests/PresageHandler.live.test.ts",
+          "test": "injects learned uncommon words outside Presage's top 10 and promotes learned bigrams"
         },
         {
           "layer": "e2e-full",
@@ -1927,7 +1947,7 @@
     },
     {
       "id": "personalization_local_privacy_controls",
-      "description": "Personalization is opt-in, local learned state is omitted from settings transfer, and the confirmed clear action removes persisted and in-memory ranking state.",
+      "description": "Personalization is enabled by default for new users, local learned state is omitted from settings transfer, individual words can be inspected and removed, and the confirmed clear action removes persisted and in-memory ranking state.",
       "coverage": [
         {
           "layer": "unit",
@@ -1936,8 +1956,18 @@
         },
         {
           "layer": "unit",
+          "file": "tests/options.personalization.test.ts",
+          "test": "filters learned words by query and language and removes an individual word"
+        },
+        {
+          "layer": "unit",
           "file": "tests/PersonalizationService.test.ts",
           "test": "clears persisted data and in-memory ranking immediately"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/PersonalizationService.test.ts",
+          "test": "lists and removes individual learned words along with matching target bigrams"
         },
         {
           "layer": "e2e-full",

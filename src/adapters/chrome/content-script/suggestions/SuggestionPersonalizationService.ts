@@ -16,6 +16,8 @@ export class SuggestionPersonalizationService implements SuggestionPersonalizati
     suggestion: string;
     triggerText: string;
     language: string;
+    previousWord?: string;
+    rejectedTopSuggestion?: string;
   }): string {
     const eventId = `accept-${randomUUID()}`;
     this.emit({
@@ -26,6 +28,10 @@ export class SuggestionPersonalizationService implements SuggestionPersonalizati
         suggestion: args.suggestion,
         triggerText: args.triggerText,
         language: args.language,
+        ...(args.previousWord ? { previousWord: args.previousWord } : {}),
+        ...(args.rejectedTopSuggestion
+          ? { rejectedTopSuggestion: args.rejectedTopSuggestion }
+          : {}),
       },
     });
     return eventId;

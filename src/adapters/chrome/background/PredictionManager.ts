@@ -18,10 +18,14 @@ import libPresageMod from "@third-party/libpresage/libpresage.js";
 import { createLogger } from "@core/application/logging/Logger";
 import { PredictorError, getErrorMessage } from "@core/domain/error";
 import { isFiniteNumber } from "@core/domain/guards";
-import type { PersonalizationRankingSnapshot } from "@core/domain/personalization/types";
+import type {
+  PersonalizationBigramSnapshot,
+  PersonalizationRankingSnapshot,
+} from "@core/domain/personalization/types";
 
 interface PredictionManagerOptions {
   getPersonalizationSnapshot?: () => PersonalizationRankingSnapshot;
+  getPersonalizationBigramSnapshot?: () => PersonalizationBigramSnapshot;
   /** Development builds only: keep text-bearing debug traces. Production keeps no text. */
   isDevBuild?: boolean;
   /** Presage engine loader; tests pass a fake engine. */
@@ -77,11 +81,14 @@ export class PredictionManager {
   private readonly debugTraces = new Map<string, PredictorDebugTrace>();
   private currentConfig: PredictionConfig | null = null;
   private readonly getPersonalizationSnapshot: () => PersonalizationRankingSnapshot;
+  private readonly getPersonalizationBigramSnapshot: () => PersonalizationBigramSnapshot;
   private readonly isDevBuild: boolean;
 
   constructor(options: PredictionManagerOptions = {}) {
     this.libPresageMod = options.loadPresage ?? (libPresageMod as () => Promise<PresageModule>);
     this.getPersonalizationSnapshot = options.getPersonalizationSnapshot ?? (() => ({}));
+    this.getPersonalizationBigramSnapshot =
+      options.getPersonalizationBigramSnapshot ?? (() => ({}));
     this.isDevBuild = options.isDevBuild ?? false;
     void this.initialize().catch(() => undefined);
   }
@@ -103,6 +110,7 @@ export class PredictionManager {
       const Module = await this.libPresageMod();
       this.presageHandler = new PresageHandler(Module, {
         getPersonalizationSnapshot: this.getPersonalizationSnapshot,
+        getPersonalizationBigramSnapshot: this.getPersonalizationBigramSnapshot,
       });
       this.predictionOrchestrator = new PredictionOrchestrator(this.presageHandler);
       if (this.currentConfig) {
