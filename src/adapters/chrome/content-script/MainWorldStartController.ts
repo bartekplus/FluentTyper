@@ -70,16 +70,19 @@ export function installMainWorldStartController(
   doc.addEventListener(HOST_EDITOR_ENABLED_EVENT, onEnabled);
 
   const ownOpenDescriptor = Object.getOwnPropertyDescriptor(doc, "open");
+  const originalOpen = Reflect.get(doc, "open") as ((...values: unknown[]) => unknown) | undefined;
   let wrappedOpen: typeof doc.open | null = null;
-  if (typeof doc.open === "function") {
-    const boundOpen = doc.open.bind(doc) as (...values: unknown[]) => unknown;
-    wrappedOpen = function (...args: unknown[]) {
-      const result = boundOpen(...args);
-      // document.open() erases every listener on the document: tear down active
-      // bridges and re-attach the enable listener so the restarted runtime can
-      // re-enable or disable them cleanly.
-      disable();
-      doc.addEventListener(HOST_EDITOR_ENABLED_EVENT, onEnabled);
+  if (typeof originalOpen === "function") {
+    wrappedOpen = function (this: unknown, ...args: unknown[]) {
+      const result = Reflect.apply(originalOpen, this, args);
+      // Only reset when this call actually rewrote `doc` itself:
+      // - `open.call(otherDoc)` targets another document (`this !== doc`).
+      // - The 3-argument overload `document.open(url, name, features)` opens a
+      //   new window and leaves `doc` and its listeners intact.
+      if (this === doc && args.length < 3 && result === doc) {
+        disable();
+        doc.addEventListener(HOST_EDITOR_ENABLED_EVENT, onEnabled);
+      }
       return result;
     } as typeof doc.open;
     doc.open = wrappedOpen;

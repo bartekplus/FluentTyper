@@ -294,4 +294,93 @@ describe("MainWorldStartController", () => {
       dispose();
     }
   });
+
+  test("preserves the caller document when a saved document.open is called on another document", () => {
+    const parentDoc = document.implementation.createHTMLDocument("parent");
+    const iframeDoc = document.implementation.createHTMLDocument("iframe");
+    const parentRootBefore = parentDoc.documentElement;
+    const iframeRootBefore = iframeDoc.documentElement;
+    parentDoc.body.textContent = "parent unsaved draft";
+    iframeDoc.body.textContent = "old iframe";
+
+    const openedTargets: Document[] = [];
+    const nativeOpen = function (this: Document) {
+      openedTargets.push(this);
+      const nextRoot = this.createElement("html");
+      const nextBody = this.createElement("body");
+      nextBody.textContent = "rewritten";
+      nextRoot.append(this.createElement("head"), nextBody);
+      this.replaceChild(nextRoot, this.documentElement);
+      return this;
+    };
+    parentDoc.open = nativeOpen as typeof parentDoc.open;
+
+    const stopWord = jest.fn();
+    const deps = {
+      prepareGoogleDocsAnnotation: jest.fn(),
+      installEarlyTabAcceptMainWorldBridge: jest.fn(),
+      uninstallEarlyTabAcceptMainWorldBridge: jest.fn(),
+      installGoogleDocsMainWorld: jest.fn(() => jest.fn()),
+      installWordReviewMainWorld: jest.fn(() => stopWord),
+    };
+
+    const dispose = installMainWorldStartController(parentDoc, deps);
+    try {
+      // Save document.open before document_end, then enable the parent bridges.
+      const savedOpen = Reflect.get(parentDoc, "open") as (this: Document) => Document;
+      parentDoc.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "true");
+      parentDoc.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+      parentDoc.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(1);
+
+      const returned = Reflect.apply(savedOpen, iframeDoc, []);
+      expect(returned).toBe(iframeDoc);
+      expect(openedTargets).toEqual([iframeDoc]);
+      // Parent root stays intact and active bridges are not torn down.
+      expect(parentDoc.documentElement).toBe(parentRootBefore);
+      expect(parentDoc.body.textContent).toBe("parent unsaved draft");
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).not.toHaveBeenCalled();
+      expect(stopWord).not.toHaveBeenCalled();
+      // Target iframe root was rewritten.
+      expect(iframeDoc.documentElement).not.toBe(iframeRootBefore);
+      expect(iframeDoc.body.textContent).toBe("rewritten");
+    } finally {
+      dispose();
+    }
+  });
+
+  test("skips teardown for the three-argument document.open popup overload", () => {
+    const doc = document.implementation.createHTMLDocument("popup-caller");
+    const rootBefore = doc.documentElement;
+    const fakePopup = { close: jest.fn() } as unknown as Window;
+    const nativeOpen = jest.fn(function (this: Document, ...args: unknown[]) {
+      return args.length >= 3 ? fakePopup : this;
+    });
+    doc.open = nativeOpen as unknown as typeof doc.open;
+
+    const stopWord = jest.fn();
+    const deps = {
+      prepareGoogleDocsAnnotation: jest.fn(),
+      installEarlyTabAcceptMainWorldBridge: jest.fn(),
+      uninstallEarlyTabAcceptMainWorldBridge: jest.fn(),
+      installGoogleDocsMainWorld: jest.fn(() => jest.fn()),
+      installWordReviewMainWorld: jest.fn(() => stopWord),
+    };
+
+    const dispose = installMainWorldStartController(doc, deps);
+    try {
+      doc.documentElement.setAttribute(HOST_EDITOR_ENABLED_ATTR, "true");
+      doc.dispatchEvent(new Event(HOST_EDITOR_ENABLED_EVENT));
+      doc.documentElement.removeAttribute(HOST_EDITOR_ENABLED_ATTR);
+      expect(deps.installEarlyTabAcceptMainWorldBridge).toHaveBeenCalledTimes(1);
+
+      const popup = doc.open("about:blank", "_blank", "width=340,height=340");
+      expect(popup).toBe(fakePopup);
+      expect(doc.documentElement).toBe(rootBefore);
+      expect(deps.uninstallEarlyTabAcceptMainWorldBridge).not.toHaveBeenCalled();
+      expect(stopWord).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
 });

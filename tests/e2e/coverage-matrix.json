@@ -5063,7 +5063,7 @@
     },
     {
       "id": "rewritten_document_restart",
-      "description": "When a page rewrites a document with document.open() (CKEditor 4 writes its editing frame so, also on setData), every listener in it is erased and its root element is replaced. FluentTyper then starts a new content script instance on the new document, which sends the enabled state to both MAIN-world bridges again (including the document_start early Tab bridge whose listener survives document.open); a late config answer does not enable the old instance. Typing in the rewritten CKEditor 4 frame accepts a prediction with Tab.",
+      "description": "When a page rewrites a document with document.open() (CKEditor 4 writes its editing frame so, also on setData), every listener in it is erased and its root element is replaced. FluentTyper then starts a new content script instance on the new document, which sends the enabled state to both MAIN-world bridges again (including the document_start early Tab bridge whose listener survives document.open); a late config answer does not enable the old instance. Calling a saved document.open on another document preserves the caller's receiver without clearing the parent, and the three-argument popup overload keeps early Tab acceptance active. Typing in the rewritten CKEditor 4 frame accepts a prediction with Tab.",
       "coverage": [
         {
           "layer": "unit",
@@ -5076,9 +5076,29 @@
           "test": "preserves HOST_EDITOR_ENABLED_EVENT across document.open before and after enable"
         },
         {
+          "layer": "unit",
+          "file": "tests/EarlyTabAcceptMainWorldBridge.test.ts",
+          "test": "preserves the caller document when a saved document.open is called on another document"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/EarlyTabAcceptMainWorldBridge.test.ts",
+          "test": "skips teardown for the three-argument document.open popup overload"
+        },
+        {
           "layer": "e2e-full",
           "file": "tests/e2e/full.e2e.test.ts",
           "test": "CKEditor 4 setData rewrites its frame with document.open, and typing still accepts a prediction"
+        },
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Saved document.open from head rewrites a same-origin iframe without clearing the parent document"
+        },
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Three-argument document.open popup call keeps early Tab acceptance active"
         }
       ]
     },
