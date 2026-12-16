@@ -6356,6 +6356,11 @@
       "description": "Opt-in emoji suggestions match the typed word against emoji names and keywords, after words or first",
       "coverage": [
         {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Emoji suggestions show matching emoji by word and respect Show emoji first"
+        },
+        {
           "layer": "unit",
           "file": "tests/emojiSuggestions.test.ts",
           "test": "a word of the emoji name matches: joy -> face with tears of joy"
@@ -6376,6 +6381,11 @@
       "id": "emoji_shortcode_suggestions",
       "description": "Opt-in emoji suggestions offer emoji-only results after a leading ':' and replace the full ':shortcode' token without affecting code contexts",
       "coverage": [
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Leading colon triggers emoji-only suggestions and replaces the full shortcode"
+        },
         {
           "layer": "unit",
           "file": "tests/emojiSuggestions.test.ts",

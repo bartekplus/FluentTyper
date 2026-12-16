@@ -35,6 +35,8 @@ import {
   KEY_INSERT_SPACE_AFTER_AUTOCOMPLETE,
   KEY_AUTOCOMPLETE_ON_ENTER,
   KEY_CODE_MODE,
+  KEY_EMOJI_FIRST,
+  KEY_EMOJI_SUGGESTIONS,
 } from "../../src/core/domain/constants";
 import { SUPPORTED_PREDICTION_LANGUAGE_KEYS } from "../../src/core/domain/lang";
 import { grammarRuleSelectionToOverrides } from "../../src/core/domain/grammar/GrammarRuleSettings";
@@ -12837,5 +12839,131 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
       await page.setViewport(viewport);
     },
     suiteTimeout(40000, 60000),
+  );
+
+  test(
+    "Emoji suggestions show matching emoji by word and respect Show emoji first",
+    async () => {
+      await setSettings(worker, {
+        ...INLINE_MODE_OFF,
+        [KEY_LANGUAGE]: "en_US",
+        [KEY_INSERT_SPACE_AFTER_AUTOCOMPLETE]: true,
+        [KEY_CODE_MODE]: false,
+        [KEY_EMOJI_SUGGESTIONS]: true,
+        [KEY_EMOJI_FIRST]: false,
+      });
+      await notifyConfigChange(browser, worker);
+      try {
+        await gotoTestPage(page);
+        await waitForInputReady(page, "#test-input");
+
+        await typeInInput(page, "#test-input", "fire");
+        const emojiLast = await waitUntil(
+          "word suggestions with trailing emoji",
+          async () => {
+            const texts = (await getVisibleSuggestionTexts(page)).map((text) => text.trim());
+            return texts.includes("🔥") && texts.includes("fire") ? texts : false;
+          },
+          { timeoutMs: SUGGESTION_TIMEOUT_MS },
+        );
+        expect(emojiLast[0]).not.toBe("🔥");
+
+        await setSetting(worker, KEY_EMOJI_FIRST, true);
+        await notifyConfigChange(browser, worker);
+        await page.keyboard.press("Escape");
+        await clearInputContent(page, "#test-input");
+        await waitForNoVisibleSuggestions(page);
+
+        await typeInInput(page, "#test-input", "fire");
+        const emojiFirst = await waitUntil(
+          "emoji-first suggestions for fire",
+          async () => {
+            const texts = (await getVisibleSuggestionTexts(page)).map((text) => text.trim());
+            return texts[0] === "🔥" && texts.includes("fire") ? texts : false;
+          },
+          { timeoutMs: SUGGESTION_TIMEOUT_MS },
+        );
+        expect(emojiFirst[0]).toBe("🔥");
+
+        await page.keyboard.press("Tab");
+        await waitForInputContentEqual(page, "#test-input", "🔥 ");
+      } finally {
+        await setSettings(worker, {
+          [KEY_EMOJI_SUGGESTIONS]: false,
+          [KEY_EMOJI_FIRST]: false,
+        });
+        await notifyConfigChange(browser, worker);
+      }
+    },
+    suiteTimeout(25000, 35000),
+  );
+
+  test(
+    "Leading colon triggers emoji-only suggestions and replaces the full shortcode",
+    async () => {
+      await setSettings(worker, {
+        ...INLINE_MODE_OFF,
+        [KEY_LANGUAGE]: "en_US",
+        [KEY_INSERT_SPACE_AFTER_AUTOCOMPLETE]: true,
+        [KEY_CODE_MODE]: false,
+        [KEY_EMOJI_SUGGESTIONS]: true,
+        [KEY_EMOJI_FIRST]: false,
+      });
+      await notifyConfigChange(browser, worker);
+      try {
+        await gotoTestPage(page);
+        await waitForInputReady(page, "#test-input");
+
+        await typeInInput(page, "#test-input", "hello :fire");
+        const fireShortcode = await waitUntil(
+          "emoji-only suggestions for :fire",
+          async () => {
+            const texts = (await getVisibleSuggestionTexts(page)).map((text) => text.trim());
+            return texts.length === DEFAULT_NUM_SUGGESTIONS && texts[0] === "🔥" ? texts : false;
+          },
+          { timeoutMs: SUGGESTION_TIMEOUT_MS },
+        );
+        expect(fireShortcode.every((text) => !/[a-z]/i.test(text))).toBe(true);
+
+        await page.keyboard.press("Tab");
+        await waitForInputContentEqual(page, "#test-input", "hello 🔥 ");
+
+        await clearInputContent(page, "#test-input");
+        await waitForNoVisibleSuggestions(page);
+        await typeInInput(page, "#test-input", "ok :thumbs_");
+        await waitUntil(
+          "underscore shortcode suggestions for :thumbs_",
+          async () => {
+            const texts = (await getVisibleSuggestionTexts(page)).map((text) => text.trim());
+            return texts[0] === "👍" && texts.includes("👎") ? texts : false;
+          },
+          { timeoutMs: SUGGESTION_TIMEOUT_MS },
+        );
+        await page.keyboard.press("Tab");
+        await waitForInputContentEqual(page, "#test-input", "ok 👍 ");
+
+        // Mid-word colons must not trigger emoji shortcodes.
+        await clearInputContent(page, "#test-input");
+        await waitForNoVisibleSuggestions(page);
+        await typeInInput(page, "#test-input", "Note:fire");
+        await waitForNoVisibleSuggestions(page);
+
+        // Code mode suppresses :shortcode emoji suggestions.
+        await setSetting(worker, KEY_CODE_MODE, true);
+        await notifyConfigChange(browser, worker);
+        await gotoTestPage(page);
+        await waitForInputReady(page, "#test-input");
+        await typeInInput(page, "#test-input", "hello :fire");
+        await waitForNoVisibleSuggestions(page);
+      } finally {
+        await setSettings(worker, {
+          [KEY_EMOJI_SUGGESTIONS]: false,
+          [KEY_EMOJI_FIRST]: false,
+          [KEY_CODE_MODE]: false,
+        });
+        await notifyConfigChange(browser, worker);
+      }
+    },
+    suiteTimeout(30000, 45000),
   );
 });
