@@ -31,6 +31,11 @@ export interface SpellingLookupOptions {
   now?: () => number;
 }
 
+export interface ScoredPresagePrediction {
+  text: string;
+  probability?: number;
+}
+
 export class PresageEngine {
   private readonly module: PresageModule;
   private readonly lang: string;
@@ -76,14 +81,25 @@ export class PresageEngine {
   }
 
   predict(predictionInput: string): string[] {
+    return this.predictScored(predictionInput).map(({ text }) => text);
+  }
+
+  predictScored(predictionInput: string): ScoredPresagePrediction[] {
     this.callback.pastStream = predictionInput;
-    const predictions: string[] = [];
+    const predictions: ScoredPresagePrediction[] = [];
     const predictionsNative = this.libPresage.predictWithProbability();
     try {
       for (let i = 0; i < predictionsNative.size(); i++) {
-        const text = this.parsePrediction(predictionsNative.get(i).prediction);
+        const entry = predictionsNative.get(i);
+        const text = this.parsePrediction(entry.prediction);
         if (text) {
-          predictions.push(text);
+          const probability =
+            typeof entry.probability === "number" &&
+            Number.isFinite(entry.probability) &&
+            entry.probability > 0
+              ? entry.probability
+              : undefined;
+          predictions.push(probability !== undefined ? { text, probability } : { text });
         }
       }
     } finally {

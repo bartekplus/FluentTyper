@@ -21,7 +21,11 @@ import type { PredictionCandidate, PredictionResult } from "./PredictionTypes";
 import { normalizeNumSuggestions } from "@core/domain/siteProfiles";
 import { SPACING_RULES, Spacing } from "@core/domain/spacingRules";
 import { rankPersonalizedCandidates } from "@core/domain/personalization/PersonalizationRanker";
-import type { PersonalizationRankingSnapshot } from "@core/domain/personalization/types";
+import { extractPreviousWordFromPredictionInput } from "@core/domain/personalization/PersonalizationPolicy";
+import type {
+  PersonalizationBigramSnapshot,
+  PersonalizationRankingSnapshot,
+} from "@core/domain/personalization/types";
 import {
   extractEmojiShortcode,
   extractEmojiShortcodeSuffix,
@@ -155,6 +159,7 @@ export interface PresageConfig {
 
 interface PresageHandlerOptions {
   getPersonalizationSnapshot?: () => PersonalizationRankingSnapshot;
+  getPersonalizationBigramSnapshot?: () => PersonalizationBigramSnapshot;
   now?: () => number;
 }
 
@@ -206,6 +211,7 @@ export class PresageHandler {
   private emojiSuggestions = false;
   private emojiFirst = false;
   private readonly getPersonalizationSnapshot: () => PersonalizationRankingSnapshot;
+  private readonly getPersonalizationBigramSnapshot: () => PersonalizationBigramSnapshot;
   private readonly now: () => number;
 
   constructor(Module: PresageModule, options: PresageHandlerOptions = {}) {
@@ -215,6 +221,8 @@ export class PresageHandler {
     };
     this.module = Module;
     this.getPersonalizationSnapshot = options.getPersonalizationSnapshot ?? (() => ({}));
+    this.getPersonalizationBigramSnapshot =
+      options.getPersonalizationBigramSnapshot ?? (() => ({}));
     this.now = options.now ?? Date.now;
 
     for (const lang of Object.keys(SUPPORTED_LANGUAGES)) {
@@ -417,21 +425,29 @@ export class PresageHandler {
       return this.predictEmojiShortcode(context);
     }
     const resolver = this.createResolver(context.lang, context.tabId);
-    const rawPredictions = this.presageEngines[context.lang].predict(context.predictionInput);
+    const rawPredictions = this.presageEngines[context.lang].predictScored(context.predictionInput);
     const resolved = await Promise.all(
-      rawPredictions.map((text) => TemplateExpander.parseStringTemplateAsync(text, resolver)),
+      rawPredictions.map(async ({ text, probability }) => ({
+        rawText: text,
+        text: await TemplateExpander.parseStringTemplateAsync(text, resolver),
+        probability,
+      })),
     );
     const exactSnippetTexts = new Set(
-      resolved.filter((_, index) =>
-        this.textExpansionPairs.has(JSON.stringify([context.snippetToken, rawPredictions[index]])),
-      ),
+      resolved
+        .filter(({ rawText }) =>
+          this.textExpansionPairs.has(JSON.stringify([context.snippetToken, rawText])),
+        )
+        .map(({ text }) => text),
     );
     // A snippet or template can be blank (an empty page title); never show a blank suggestion.
-    const predictions = resolved.filter((text) => text.trim());
+    const nonBlank = resolved.filter(({ text }) => text.trim());
+    const predictions = nonBlank.map(({ text }) => text);
+    const probabilities = nonBlank.map(({ probability }) => probability);
     const ranked =
-      !this.personalizationEnabled || this.isTextExpansionRequest(context.predictionInput)
+      !this.personalizationEnabled || this.isTextExpansionRequest(context.snippetToken)
         ? predictions
-        : this.rankPersonalized(predictions, context);
+        : this.rankPersonalized(predictions, probabilities, context);
     const words = ranked.map((text): PredictionCandidate =>
       exactSnippetTexts.has(text) ? { text, exactSnippet: true } : { text },
     );
@@ -530,16 +546,28 @@ export class PresageHandler {
     return picked;
   }
 
-  private rankPersonalized(predictions: string[], context: PresagePredictionContext): string[] {
+  private rankPersonalized(
+    predictions: string[],
+    probabilities: Array<number | undefined>,
+    context: PresagePredictionContext,
+  ): string[] {
     const pinnedCandidates = new Set(
       predictions.filter((candidate) => candidate.toLocaleLowerCase() === context.snippetToken),
     );
+    const previousWord = extractPreviousWordFromPredictionInput(
+      context.predictionInput,
+      context.snippetToken.length > 0,
+    );
     return rankPersonalizedCandidates({
       candidates: predictions,
+      candidateProbabilities: probabilities,
       language: context.lang,
       snapshot: this.getPersonalizationSnapshot(),
+      bigramSnapshot: this.getPersonalizationBigramSnapshot(),
       nowMs: this.now(),
       pinnedCandidates,
+      prefix: context.snippetToken,
+      previousWord,
     });
   }
 
@@ -609,8 +637,7 @@ export class PresageHandler {
     }
   }
 
-  private isTextExpansionRequest(predictionInput: string): boolean {
-    const finalToken = predictionInput.trim().split(/\s+/u).at(-1)?.toLocaleLowerCase();
-    return finalToken ? this.textExpansionsByShortcut.has(finalToken) : false;
+  private isTextExpansionRequest(snippetToken: string): boolean {
+    return snippetToken.length > 0 && this.textExpansionsByShortcut.has(snippetToken);
   }
 }

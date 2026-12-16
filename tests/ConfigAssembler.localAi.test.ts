@@ -146,17 +146,19 @@ describe("ConfigAssembler.assemblePredictionRuntimeConfig prefixOnlyMode", () =>
     },
   );
 
-  test("passes opt-in personalization state to prediction config", async () => {
-    const config = await predictionConfig(
+  test("passes personalization state to prediction config, on by default", async () => {
+    const { personalizationEnabled: _, ...withoutPersonalization } = baseSettings;
+    const defaultOn = await predictionConfig(withoutPersonalization, false);
+    expect(defaultOn.personalizationEnabled).toBe(true);
+
+    const disabled = await predictionConfig(
       {
         ...baseSettings,
-        prefixOnlyMode: false,
-        inline_suggestion: false,
-        personalizationEnabled: true,
+        personalizationEnabled: false,
       },
       false,
     );
-    expect(config.personalizationEnabled).toBe(true);
+    expect(disabled.personalizationEnabled).toBe(false);
   });
 
   test("passes the emoji settings to prediction config, off by default", async () => {

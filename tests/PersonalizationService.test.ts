@@ -10,6 +10,7 @@ class CountingMemoryStorageBackend implements StorageBackend {
   writes = 0;
   removes = 0;
   removeError: Error | null = null;
+  saveError: Error | null = null;
 
   async get(key: string) {
     this.reads += 1;
@@ -18,6 +19,9 @@ class CountingMemoryStorageBackend implements StorageBackend {
 
   async set(key: string, value: string) {
     this.writes += 1;
+    if (this.saveError) {
+      throw this.saveError;
+    }
     this.values.set(key, value);
   }
 
@@ -227,6 +231,215 @@ describe("PersonalizationService", () => {
       en_US: { valid: { display: "Valid", score: 2, updatedAtMs: 100 } },
     });
     expect(backend.writes).toBe(1);
+  });
+
+  test("two acceptances separated by realistic time qualify for promotion", async () => {
+    let nowMs = 1_000;
+    const service = new PersonalizationService({
+      repository: new PersonalizationRepository(new CountingMemoryStorageBackend()),
+      isEnabled: () => true,
+      now: () => nowMs,
+    });
+
+    await service.accept(accepted("first", "kubernetes"));
+    nowMs += 7 * 24 * 60 * 60 * 1000; // 7 days later
+    await service.accept(accepted("second", "kubernetes"));
+
+    const words = await service.listWords(nowMs + 5_000);
+    expect(words).toHaveLength(1);
+    expect(words[0].normalizedWord).toBe("kubernetes");
+    expect(words[0].promoted).toBe(true);
+  });
+
+  test("tracks bigrams, persists them across restart, and reverses them on undo", async () => {
+    const backend = new CountingMemoryStorageBackend();
+    const repository = new PersonalizationRepository(backend);
+    const service = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept({ ...accepted("b1", "regards"), previousWord: "Best" });
+    await service.accept({ ...accepted("b2", "regards"), previousWord: "best" });
+    expect(service.getBigramSnapshot().en_US["best regards"].score).toBe(2);
+
+    const restarted = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+    await restarted.initialize();
+    expect(restarted.getBigramSnapshot().en_US["best regards"].score).toBe(2);
+
+    expect(await restarted.revert("b2")).toBe(true);
+    expect(restarted.getBigramSnapshot().en_US["best regards"].score).toBeCloseTo(1, 5);
+    expect(await restarted.revert("b1")).toBe(true);
+    expect(restarted.getBigramSnapshot()).toEqual({});
+  });
+
+  test("gently penalizes a skipped promoted top suggestion without touching unpromoted words", async () => {
+    const service = new PersonalizationService({
+      repository: new PersonalizationRepository(new CountingMemoryStorageBackend()),
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    // Promote "these" (score 2) and leave "once" unpromoted (score 1).
+    await service.accept({ ...accepted("t1", "these"), previousWord: "in" });
+    await service.accept({ ...accepted("t2", "these"), previousWord: "in" });
+    await service.accept(accepted("o1", "once"));
+
+    await service.accept({
+      ...accepted("pick-the", "the"),
+      previousWord: "in",
+      rejectedTopSuggestion: "these",
+    });
+    expect(service.getRankingSnapshot().en_US.these.score).toBeCloseTo(1.5, 5);
+    expect(service.getBigramSnapshot().en_US["in these"].score).toBeCloseTo(1.5, 5);
+
+    // Skipping an unpromoted word does not penalize it.
+    await service.accept({
+      ...accepted("pick-other", "other"),
+      rejectedTopSuggestion: "once",
+    });
+    expect(service.getRankingSnapshot().en_US.once.score).toBe(1);
+  });
+
+  test("lists and removes individual learned words along with matching target bigrams", async () => {
+    const backend = new CountingMemoryStorageBackend();
+    const repository = new PersonalizationRepository(backend);
+    const service = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept({ ...accepted("e1", "regards"), previousWord: "best" });
+    await service.accept({ ...accepted("e2", "regards"), previousWord: "best" });
+    await service.accept(accepted("e3", "hello"));
+
+    const before = await service.listWords(1_000);
+    expect(before.map((item) => item.normalizedWord)).toEqual(["regards", "hello"]);
+    expect(before[0].promoted).toBe(true);
+    expect(before[1].promoted).toBe(false);
+
+    expect(await service.removeWord("en_US", "regards")).toBe(true);
+    expect(await service.removeWord("en_US", "missing")).toBe(false);
+    expect(service.getRankingSnapshot().en_US.regards).toBeUndefined();
+    expect(service.getBigramSnapshot()).toEqual({});
+    expect((await service.listWords(1_000)).map((item) => item.normalizedWord)).toEqual(["hello"]);
+  });
+
+  test("preserves lowercase display against sentence-start capitalization and keeps internal caps", async () => {
+    const service = new PersonalizationService({
+      repository: new PersonalizationRepository(new CountingMemoryStorageBackend()),
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept(accepted("h1", "hello"));
+    await service.accept(accepted("h2", "Hello"));
+    expect(service.getRankingSnapshot().en_US.hello.display).toBe("hello");
+
+    await service.accept(accepted("g1", "github"));
+    await service.accept(accepted("g2", "GitHub"));
+    expect(service.getRankingSnapshot().en_US.github.display).toBe("GitHub");
+  });
+
+  test("removeWord scrubs stored history, both bigram positions, and blocks late undo", async () => {
+    const backend = new CountingMemoryStorageBackend();
+    const repository = new PersonalizationRepository(backend);
+    const service = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept({ ...accepted("old-1", "zebrakite"), previousWord: "best" });
+    await service.accept({ ...accepted("old-2", "zebrakite"), previousWord: "best" });
+    await service.accept({ ...accepted("next-1", "next"), previousWord: "zebrakite" });
+
+    expect(await service.removeWord("en_US", "zebrakite")).toBe(true);
+
+    // Zero trace of the removed word remains in serialized storage or bigram snapshots.
+    const serialized = backend.values.get("fluenttyper.personalization") ?? "";
+    expect(serialized).not.toContain("zebrakite");
+    expect(service.getBigramSnapshot()).toEqual({});
+    expect(service.getRankingSnapshot().en_US.next.score).toBe(1);
+
+    // Re-learning the word and replaying an undo for the deleted old event must not subtract.
+    await service.accept({ ...accepted("new-1", "zebrakite"), previousWord: "best" });
+    expect(await service.revert("old-1")).toBe(false);
+    expect(service.getRankingSnapshot().en_US.zebrakite.score).toBe(1);
+    expect(service.getBigramSnapshot().en_US["best zebrakite"].score).toBe(1);
+  });
+
+  test("keeps removal retryable when storage save fails", async () => {
+    const backend = new CountingMemoryStorageBackend();
+    const repository = new PersonalizationRepository(backend);
+    const service = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept(accepted("w1", "kubernetes"));
+    backend.saveError = new Error("quota exceeded");
+    await expect(service.removeWord("en_US", "kubernetes")).rejects.toThrow("quota exceeded");
+
+    // In-memory state stays intact so a retry actually writes and removes the word.
+    expect(service.getRankingSnapshot().en_US.kubernetes.score).toBe(1);
+
+    backend.saveError = null;
+    expect(await service.removeWord("en_US", "kubernetes")).toBe(true);
+    expect(service.getRankingSnapshot()).toEqual({});
+
+    const restarted = new PersonalizationService({
+      repository,
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+    await restarted.initialize();
+    expect(restarted.getRankingSnapshot()).toEqual({});
+  });
+
+  test("reverses skipped-suggestion penalties once on undo so redo applies them only once", async () => {
+    const service = new PersonalizationService({
+      repository: new PersonalizationRepository(new CountingMemoryStorageBackend()),
+      isEnabled: () => true,
+      now: () => 1_000,
+    });
+
+    await service.accept({ ...accepted("r1", "regards"), previousWord: "best" });
+    await service.accept({ ...accepted("r2", "regards"), previousWord: "best" });
+    await service.accept({ ...accepted("r3", "regards"), previousWord: "best" });
+    expect(service.getRankingSnapshot().en_US.regards.score).toBe(3);
+    expect(service.getBigramSnapshot().en_US["best regards"].score).toBe(3);
+
+    // Choose "results" while skipping "regards" -> both drop from 3.0 to 2.5.
+    await service.accept({
+      ...accepted("pick-1", "results"),
+      previousWord: "best",
+      rejectedTopSuggestion: "regards",
+    });
+    expect(service.getRankingSnapshot().en_US.regards.score).toBeCloseTo(2.5, 5);
+    expect(service.getBigramSnapshot().en_US["best regards"].score).toBeCloseTo(2.5, 5);
+
+    // Undo restores both back to 3.0 (and a second undo is a no-op).
+    expect(await service.revert("pick-1")).toBe(true);
+    expect(await service.revert("pick-1")).toBe(false);
+    expect(service.getRankingSnapshot().en_US.regards.score).toBeCloseTo(3, 5);
+    expect(service.getBigramSnapshot().en_US["best regards"].score).toBeCloseTo(3, 5);
+
+    // Redo (new eventId, as Google Docs does) applies the penalty once -> 2.5, not 2.0.
+    await service.accept({
+      ...accepted("pick-2", "results"),
+      previousWord: "best",
+      rejectedTopSuggestion: "regards",
+    });
+    expect(service.getRankingSnapshot().en_US.regards.score).toBeCloseTo(2.5, 5);
+    expect(service.getBigramSnapshot().en_US["best regards"].score).toBeCloseTo(2.5, 5);
   });
 });
 

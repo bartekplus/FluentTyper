@@ -12,6 +12,8 @@ import {
   CMD_OPTIONS_PAGE_CONFIG_CHANGE,
   CMD_OPTIONS_RESET_PRODUCTIVITY_STATS,
   CMD_OPTIONS_CLEAR_PERSONALIZATION,
+  CMD_OPTIONS_GET_PERSONALIZATION_WORDS,
+  CMD_OPTIONS_REMOVE_PERSONALIZATION_WORD,
   CMD_POPUP_ACK_DONATION_MILESTONE,
   CMD_POPUP_ACK_WEEKLY_RECAP,
   CMD_POPUP_GET_PRODUCTIVITY_STATS,
@@ -90,6 +92,8 @@ function createHarnessMocks(state: Record<string, unknown>) {
     personalizationInitialize: jest.fn(async () => undefined),
     personalizationHandleEvent: jest.fn(async (_event: unknown) => true),
     personalizationClear: jest.fn(async () => undefined),
+    personalizationListWords: jest.fn(async (): Promise<unknown[]> => []),
+    personalizationRemoveWord: jest.fn(async (_lang: string, _word: string) => true),
   };
 }
 
@@ -150,7 +154,11 @@ function installBackgroundHarnessModuleMocks(): void {
       handleEvent: (...args: [unknown]) =>
         backgroundHarnessMocks.personalizationHandleEvent(...args),
       clear: () => backgroundHarnessMocks.personalizationClear(),
+      listWords: () => backgroundHarnessMocks.personalizationListWords(),
+      removeWord: (...args: [string, string]) =>
+        backgroundHarnessMocks.personalizationRemoveWord(...args),
       getRankingSnapshot: () => ({}),
+      getBigramSnapshot: () => ({}),
     })),
   }));
 
@@ -1676,6 +1684,48 @@ describe("background routing and lifecycle", () => {
     );
     await flushPromises();
     expect(harness.personalizationClear).toHaveBeenCalledTimes(1);
+
+    harness.personalizationListWords.mockResolvedValueOnce([
+      {
+        language: "en_US",
+        normalizedWord: "hello",
+        display: "hello",
+        effectiveScore: 2,
+        updatedAtMs: 1_000,
+        promoted: true,
+      },
+    ]);
+    sendResponse.mockClear();
+    harness.onMessage(
+      { command: CMD_OPTIONS_GET_PERSONALIZATION_WORDS, context: {} },
+      {} as chrome.runtime.MessageSender,
+      sendResponse,
+    );
+    await flushPromises();
+    expect(harness.personalizationListWords).toHaveBeenCalledTimes(1);
+    expect(sendResponse).toHaveBeenCalledWith({
+      ok: true,
+      words: [
+        expect.objectContaining({
+          language: "en_US",
+          normalizedWord: "hello",
+          promoted: true,
+        }),
+      ],
+    });
+
+    sendResponse.mockClear();
+    harness.onMessage(
+      {
+        command: CMD_OPTIONS_REMOVE_PERSONALIZATION_WORD,
+        context: { language: "en_US", normalizedWord: "hello" },
+      },
+      {} as chrome.runtime.MessageSender,
+      sendResponse,
+    );
+    await flushPromises();
+    expect(harness.personalizationRemoveWord).toHaveBeenCalledWith("en_US", "hello");
+    expect(sendResponse).toHaveBeenCalledWith({ ok: true, removed: true });
   });
 
   // ---------------------------------------------------------------------------

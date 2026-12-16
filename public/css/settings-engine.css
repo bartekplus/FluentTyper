@@ -640,12 +640,16 @@ body.fluenttyper-options .field:has(> .control > .button) .label {
 }
 
 .domain-table-name {
+  min-width: 0;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .domain-table-hint {
+  min-width: 0;
   color: var(--text-color-light);
   font-size: 0.88rem;
+  overflow-wrap: break-word;
 }
 
 .site-profiles-shell {
@@ -880,6 +884,27 @@ body.fluenttyper-options .field:has(> .control > .button) .label {
 }
 
 @media (max-width: 720px) {
+  .domain-table-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.25rem;
+  }
+
+  .domain-table-row > .domain-table-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .domain-table-row > .domain-table-hint {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .domain-table-row > button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
   .site-profile-row-header {
     flex-direction: column;
   }

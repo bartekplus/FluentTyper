@@ -2820,11 +2820,9 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
         });
         await notifyConfigChange(browser, worker);
 
-        // Three deliberate selections put the decayed score safely above the
-        // two-acceptance promotion threshold even on slower E2E machines.
+        // Two deliberate selections suffice with the decayed promotion threshold.
         await acceptTheseFromMenu(1);
         await acceptTheseFromMenu(1.9);
-        await acceptTheseFromMenu(2.9);
 
         await setSetting(worker, KEY_NUM_SUGGESTIONS, 3);
         await notifyConfigChange(browser, worker);
@@ -2845,7 +2843,7 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
               : false,
           { timeoutMs: suiteTimeout(4000, 10000) },
         );
-        await waitForLearnedScore(3.8);
+        await waitForLearnedScore(2.8);
         await expectInlineThese();
 
         const optionsPage = await openOptionsPage(browser, worker);
@@ -2853,6 +2851,42 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
           await optionsPage.evaluate(() => {
             window.confirm = () => true;
           });
+          await waitUntil(
+            "learned words panel to display these",
+            async () => {
+              const text = await optionsPage.evaluate(
+                () => document.getElementById("personalizationWordsRoot")?.textContent ?? "",
+              );
+              return text.includes("these") ? true : false;
+            },
+            { timeoutMs: suiteTimeout(5000, 10000) },
+          );
+          if (!isFirefox()) {
+            await optionsPage.setViewport({ width: 400, height: 800 });
+            const narrowLayout = await optionsPage.evaluate(() => {
+              const row = document.querySelector("#personalizationWordsRoot .domain-table-row");
+              const name = row?.querySelector(".domain-table-name")?.getBoundingClientRect();
+              const hint = row?.querySelector(".domain-table-hint")?.getBoundingClientRect();
+              const removeBtn = row?.querySelector("button")?.getBoundingClientRect();
+              if (!name || !hint || !removeBtn) {
+                return null;
+              }
+              const overlaps = (a: DOMRect, b: DOMRect) =>
+                a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+              return {
+                nameAboveHint: name.bottom <= hint.top + 1,
+                nameOverlapsHint: overlaps(name, hint),
+                nameOverlapsButton: overlaps(name, removeBtn),
+                hintOverlapsButton: overlaps(hint, removeBtn),
+              };
+            });
+            expect(narrowLayout).toEqual({
+              nameAboveHint: true,
+              nameOverlapsHint: false,
+              nameOverlapsButton: false,
+              hintOverlapsButton: false,
+            });
+          }
           await optionsPage.waitForSelector('input[type="button"][value="Clear learned words"]', {
             timeout: suiteTimeout(5000, 10000),
           });
@@ -2885,7 +2919,7 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
           requireOk: true,
         }).catch(() => undefined);
         await restoreInlineMode({
-          [KEY_PERSONALIZATION_ENABLED]: false,
+          [KEY_PERSONALIZATION_ENABLED]: true,
           [KEY_INSERT_SPACE_AFTER_AUTOCOMPLETE]: true,
         });
       }

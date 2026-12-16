@@ -7,7 +7,7 @@ export interface PresageCallback {
 export interface Presage {
   predictWithProbability: () => {
     size: () => number;
-    get: (i: number) => { prediction: string };
+    get: (i: number) => { prediction: string; probability?: number };
     delete?: () => void;
   };
   config(key: string, value: string): void;

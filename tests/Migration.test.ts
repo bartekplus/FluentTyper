@@ -94,7 +94,7 @@ describe("migrateToLocalStore", () => {
   });
 
   test("skips the sync and language migrations for new versions", async () => {
-    await migrateToLocalStore("2026.03.01");
+    await migrateToLocalStore("2026.36.0");
 
     expect(global.chrome.storage.sync.get).not.toHaveBeenCalled();
     expect(settingsSet).not.toHaveBeenCalled();
@@ -102,5 +102,39 @@ describe("migrateToLocalStore", () => {
     expect(global.chrome.storage.local.set).toHaveBeenCalledWith({
       lastVersion: "2026.2.1",
     });
+  });
+
+  test("enables personalization on fresh installs without overwriting existing profiles", async () => {
+    // Fresh install: no lastVersion and empty sync storage.
+    (global.chrome.storage.sync.get as unknown as jest.Mock).mockResolvedValueOnce({});
+    await migrateToLocalStore(undefined);
+    expect(settingsSet).toHaveBeenCalledWith("personalizationEnabled", true);
+
+    // Upgrade from existing profile without personalizationEnabled: preserve old off state.
+    settingsSet.mockClear();
+    settingsGet.mockResolvedValueOnce(undefined);
+    await migrateToLocalStore("2026.34.0");
+    expect(settingsSet).toHaveBeenCalledWith("personalizationEnabled", false);
+
+    // Upgrade from 2026.35.0 without personalizationEnabled: preserve old off state.
+    settingsSet.mockClear();
+    settingsGet.mockResolvedValueOnce(undefined);
+    await migrateToLocalStore("2026.35.0");
+    expect(settingsSet).toHaveBeenCalledWith("personalizationEnabled", false);
+
+    // Upgrade from existing profile that already opted in: keep true.
+    settingsSet.mockClear();
+    settingsGet.mockResolvedValueOnce(true);
+    await migrateToLocalStore("2026.34.0");
+    expect(settingsSet).not.toHaveBeenCalledWith("personalizationEnabled", expect.anything());
+
+    // Legacy sync upgrade with no lastVersion: treat as upgrade, not fresh install.
+    settingsSet.mockClear();
+    (global.chrome.storage.sync.get as unknown as jest.Mock).mockResolvedValueOnce({
+      "store.settings.language": '"en_US"',
+    });
+    settingsGet.mockResolvedValue(undefined);
+    await migrateToLocalStore(undefined);
+    expect(settingsSet).toHaveBeenCalledWith("personalizationEnabled", false);
   });
 });

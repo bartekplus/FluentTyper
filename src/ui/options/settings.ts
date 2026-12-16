@@ -19,6 +19,7 @@ import {
   renderAboutWorkspacePanel,
   renderSupportWorkspacePanel,
 } from "@ui/options/AboutWorkspacePanel";
+import { renderPersonalizationWordsPanel } from "@ui/options/PersonalizationWordsPanel";
 import {
   formatMetricNumber,
   formatSavingsSummary,
@@ -667,6 +668,32 @@ function setupProductivityInsights() {
     }
   });
   void loadProductivityInsights(root);
+}
+
+function setupPersonalizationWordsPanel(): () => void {
+  const root = document.getElementById("personalizationWordsRoot");
+  if (!root) {
+    return () => undefined;
+  }
+  const refresh = () => {
+    void renderPersonalizationWordsPanel(root, {
+      sendMessage: (message) =>
+        sendRuntimeMessage(message as Parameters<typeof sendRuntimeMessage>[0]),
+      onWordRemoved: () => {
+        dispatchSettingsSaveStatus("saved", {
+          message: i18n.get("personalization_words_removed"),
+        });
+      },
+    });
+  };
+  window.addEventListener("focus", refresh);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      refresh();
+    }
+  });
+  refresh();
+  return refresh;
 }
 
 function formatClockTime(timestampMs: unknown) {
@@ -1577,6 +1604,7 @@ window.addEventListener(
       }
       await validateLanguageSettings(registry, store);
       setupProductivityInsights();
+      const refreshPersonalizationWords = setupPersonalizationWordsPanel();
       setupObservabilityDashboard(registry);
       registry.resetProductivityStatsButton.addEvent("action", function () {
         void (async () => {
@@ -1603,6 +1631,7 @@ window.addEventListener(
             dispatchSettingsSaveStatus("saved", {
               message: i18n.get("clear_personalization_success"),
             });
+            refreshPersonalizationWords();
           }
         })();
       });

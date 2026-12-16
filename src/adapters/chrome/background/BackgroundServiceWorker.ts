@@ -70,6 +70,7 @@ export class BackgroundServiceWorker {
     this.languageDetector = new LanguageDetector(this.settingsManager);
     this.predictionManager = new PredictionManager({
       getPersonalizationSnapshot: () => this.personalizationService.getRankingSnapshot(),
+      getPersonalizationBigramSnapshot: () => this.personalizationService.getBigramSnapshot(),
       isDevBuild: isDevBuild(),
     });
     this.tabMessenger = new TabMessenger();

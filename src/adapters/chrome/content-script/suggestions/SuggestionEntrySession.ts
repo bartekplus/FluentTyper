@@ -6,6 +6,7 @@ import { suggestionLanguageLabel } from "@core/domain/suggestionPopup/markup";
 import { createLogger } from "@core/application/logging/Logger";
 import type { GrammarEdit, GrammarEventType } from "@core/domain/grammar/types";
 import { SUPPORTED_LANGUAGES } from "@core/domain/lang";
+import { extractPreviousWordFromBeforeCursor } from "@core/domain/personalization/PersonalizationPolicy";
 import type { PredictionInputAction } from "@core/domain/messageTypes";
 import { SPACE_CHARS, SPACING_OR_FILLER_CHARS } from "@core/domain/spacingRules";
 import {
@@ -90,6 +91,12 @@ export class SuggestionEntrySession {
   // Snippet expansions among the current suggestions: never learned as words.
   private snippetSuggestions = new Set<string>();
   private snippetShortcuts: Array<string | null> | undefined;
+  private lastPredictionLang: string | null = null;
+  private recentAcceptedPersonalization: {
+    eventId: string;
+    acceptedWord: string;
+    expectedTrimmedBeforeCursor: string | null;
+  } | null = null;
   // Grammar proposals already shown, dismissed or in the text before typing; never offered again.
   private seenGrammarProposals: SeenLiveProposals | null = null;
   // Proposal reads answer in order, so the first one (what the field held) lands first.
@@ -418,6 +425,7 @@ export class SuggestionEntrySession {
     this.entry.grammarProposalSelected = false;
     this.snippetSuggestions.clear();
     this.snippetShortcuts = undefined;
+    this.lastPredictionLang = null;
     this.entry.selectedIndex = 0;
     this.entry.chosenSuggestion = null;
     this.entry.visibleSuggestionBeforeCursorText = null;
@@ -458,6 +466,8 @@ export class SuggestionEntrySession {
     this.snippetSuggestions = new Set(
       this.entry.suggestions.filter((_, index) => context.snippetShortcuts?.[index]),
     );
+    this.lastPredictionLang =
+      typeof context.lang === "string" && context.lang ? context.lang : null;
     // An answer that comes after an arrow key (it was late) keeps the user's choice.
     const chosen = this.entry.chosenSuggestion
       ? this.entry.suggestions.indexOf(this.entry.chosenSuggestion)
@@ -1235,6 +1245,7 @@ export class SuggestionEntrySession {
       inputAction,
       typedKey,
     });
+    this.handleRecentAcceptanceEdit(inputAction, cursorContext.beforeCursor);
     const predictionContextDurationMs = performance.now() - predictionStartedAt;
     const grammarEdit =
       !allowPredictionWithNonCollapsedSelection && cursorContext.safeForGrammar
@@ -1446,6 +1457,19 @@ export class SuggestionEntrySession {
       return false;
     }
 
+    // Capture context before textEditService mutates the editor or finishAcceptedSuggestion clears suggestions.
+    const beforeAcceptText = this.entry.visibleSuggestionBeforeCursorText;
+    const isSnippetSuggestion = this.snippetSuggestions.has(suggestion);
+    const topSuggestion = this.entry.suggestions[0];
+    const resolvedLanguage = this.lastPredictionLang || this.options.getLang();
+    const rejectedTopSuggestion =
+      this.entry.suggestions.length >= 2 &&
+      topSuggestion &&
+      topSuggestion !== suggestion &&
+      !this.snippetSuggestions.has(topSuggestion)
+        ? topSuggestion
+        : undefined;
+
     this.entry.suppressNextSuggestionInputPrediction = true;
     const accepted = this.options.textEditService.acceptSuggestion(this.entry, suggestion);
     if (!accepted) {
@@ -1465,17 +1489,40 @@ export class SuggestionEntrySession {
       this.handleSuppressedInput();
       return true;
     }
+    const previousWord =
+      typeof beforeAcceptText === "string"
+        ? extractPreviousWordFromBeforeCursor(beforeAcceptText, accepted.triggerText)
+        : undefined;
     // A snippet is user content (an address, an email), not a word to learn. The
     // background only recognises exact-shortcut triggers, so skip it here.
-    const personalizationEventId = this.snippetSuggestions.has(suggestion)
+    const personalizationEventId = isSnippetSuggestion
       ? ""
       : this.options.recordPersonalizationAccepted({
           suggestion,
           triggerText: accepted.triggerText,
-          language: this.options.getLang(),
+          language: resolvedLanguage,
+          ...(previousWord ? { previousWord } : {}),
+          ...(rejectedTopSuggestion ? { rejectedTopSuggestion } : {}),
         });
     if (personalizationEventId && this.entry.pendingExtensionEdit?.source === "suggestion") {
       this.entry.pendingExtensionEdit.personalizationEventId = personalizationEventId;
+    }
+    const acceptedWord = suggestion.trim();
+    if (personalizationEventId && acceptedWord) {
+      const expectedTrimmedBeforeCursor =
+        typeof beforeAcceptText === "string"
+          ? (accepted.triggerText.length > 0 && beforeAcceptText.endsWith(accepted.triggerText)
+              ? beforeAcceptText.slice(0, -accepted.triggerText.length) + accepted.insertedText
+              : beforeAcceptText + accepted.insertedText
+            ).trimEnd()
+          : null;
+      this.recentAcceptedPersonalization = {
+        eventId: personalizationEventId,
+        acceptedWord,
+        expectedTrimmedBeforeCursor,
+      };
+    } else {
+      this.recentAcceptedPersonalization = null;
     }
     this.finishAcceptedSuggestion(
       accepted.triggerText,
@@ -1584,8 +1631,34 @@ export class SuggestionEntrySession {
     });
   }
 
+  private handleRecentAcceptanceEdit(
+    inputAction: PredictionInputAction,
+    beforeCursor: string,
+  ): void {
+    const recent = this.recentAcceptedPersonalization;
+    if (!recent) {
+      return;
+    }
+    if (inputAction !== "delete") {
+      this.recentAcceptedPersonalization = null;
+      return;
+    }
+    // Deleting only the auto-inserted trailing space leaves the accepted word intact.
+    const trimmed = beforeCursor.trimEnd();
+    const wordStillIntact =
+      recent.expectedTrimmedBeforeCursor !== null
+        ? trimmed === recent.expectedTrimmedBeforeCursor
+        : trimmed.endsWith(recent.acceptedWord);
+    if (wordStillIntact) {
+      return;
+    }
+    this.recentAcceptedPersonalization = null;
+    this.options.recordPersonalizationReverted?.(recent.eventId);
+  }
+
   private clearAcceptedSuggestionTransientState(): void {
     this.lastAcceptedSuggestion = null;
+    this.recentAcceptedPersonalization = null;
     clearAcceptedSuggestionTransientEntryState(this.entry);
   }
 

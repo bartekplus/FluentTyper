@@ -102,6 +102,7 @@ describe("options workspace panels", () => {
       Config: {
         importSettingButton: "Import settings",
         exportSettingButton: "Export settings",
+        personalizationWordsPanel: "Learned words",
         clearPersonalizationButton: "Clear learned words",
       },
     });
