@@ -62,10 +62,16 @@ describe("SuggestionKeyboardHandler", () => {
     handler.handle(entry, createEvent("ArrowDown"));
     expect(entry.selectedIndex).toBe(0);
 
-    // A single row is never reversed.
+    // A single row navigates with Left/Right (never reversed by above placement) and leaves Up/Down alone.
     entry.menu.setAttribute("data-ft-layout", "horizontal");
-    handler.handle(entry, createEvent("ArrowDown"));
+    const downEvent = createEvent("ArrowDown");
+    handler.handle(entry, downEvent);
+    expect(downEvent.defaultPrevented).toBe(false);
+    expect(entry.selectedIndex).toBe(0);
+    handler.handle(entry, createEvent("ArrowRight"));
     expect(entry.selectedIndex).toBe(1);
+    handler.handle(entry, createEvent("ArrowLeft"));
+    expect(entry.selectedIndex).toBe(0);
   });
 
   test("preserves Tab when an inline suggestion is not visible", () => {

@@ -5344,6 +5344,7 @@ rules:
       core: splitTrailingSpaces(input).core
     when:
       - '/[ \xA0]{2}$/.test(input)'
+      - '!/^[^\r\n]*\S/.test(context.afterCursor)'
       - '/\p{L}$/u.test(core)'
       - "!shouldSkipGenericReplacement(core)"
     return: typingEdit(". ", 2)
@@ -5951,7 +5952,8 @@ rules:
           i: lastNonSpaceBefore(text, text.length - 1, SPACING_OR_FILLER_CHARS)
           previous: 'i >= 0 ? text[i] : ""'
           spaceBeforeViolated: SPACE_CHARS.some((ch) => text.slice(i + 1, -1).includes(ch))
-          insertSpaceAfter: options.insertSpaceAfterAutocomplete
+          insertSpaceAfter: >-
+            options.insertSpaceAfterAutocomplete && !/^[ \xA0\u202F\t]/.test(context.afterCursor)
         when:
           - (PUNCTUATION_EQUIVALENTS[last] ?? last) === ","
           - >-
@@ -6013,7 +6015,8 @@ rules:
       # (an auto-closed pair) gets no space: autoBracketClose types over that closer.
       insertSpaceAfter: >-
         options.insertSpaceAfterAutocomplete && closing !== "]" && context.afterCursor[0] !==
-        closing && proseLikeClosing(text, closing, closingIndex)
+        closing && !/^[ \xA0\u202F\t]/.test(context.afterCursor) && proseLikeClosing(text, closing,
+        closingIndex)
     when:
       - text.length >= 2
       - Object.hasOwn(OPENING_BY_CLOSING_BRACKET, closing)
@@ -6056,8 +6059,8 @@ rules:
     when: text.length >= 2 && text[slashIndex] === "/"
     return: >-
       compactsProtocolSlash(text, slashIndex) ? typingEdit("/", 2) :
-      options.insertSpaceAfterAutocomplete && isSlashOperator(text, slashIndex) ? typingEdit("/ ",
-      1) : null
+      options.insertSpaceAfterAutocomplete && !/^[ \xA0\u202F\t]/.test(context.afterCursor) &&
+      isSlashOperator(text, slashIndex) ? typingEdit("/ ", 1) : null
   - id: mathOperatorSpacing.live
     checks: [mathOperatorSpacing]
     modes: [live]
@@ -6524,6 +6527,7 @@ rules:
           beforeOpener: before.slice(0, -1)
         when:
           - '!((SYMMETRIC_QUOTES.has(open) || open === "<") && isWordChar(beforeOpener.at(-1) ?? ""))'
+          - '!isWordChar(after[0] ?? "")'
           - "!closesOpenQuote(beforeOpener, open)"
           - after[0] !== close
         return: "({ replacement: open + close, deleteBackwards: 1, deleteForwards: 0, cursorOffset: 1 })"

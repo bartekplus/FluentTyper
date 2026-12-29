@@ -922,6 +922,9 @@ export class SuggestionManagerRuntime {
         this.personalization.recordSuggestionReverted(eventId),
       getLang: () => this.lang,
       insertSpaceAfterAutocomplete: this.options.insertSpaceAfterAutocomplete,
+      enabledGrammarRules: this.options.enabledGrammarRules,
+      emojiSuggestions: this.options.emojiSuggestions,
+      resolveEmojiShortcode: this.options.resolveEmojiShortcode,
     });
   }
 
@@ -982,6 +985,7 @@ export class SuggestionManagerRuntime {
     }
     this.getSession(id)?.handleKeyDown(keyboardEvent, {
       dispatchKeyboard: () => this.keyboardHandler.handle(entry, keyboardEvent),
+      consumeKeyboardEvent: (event) => this.consumeCancelableEvent(event),
       dismissEntry: (keepActive = true) => this.dismissEntry(entry, keepActive),
       storePendingFallback: (pending) => this.pendingKeyFallbacks.set(id, pending),
       runReconcile: () => this.runKeyFallbackReconcile(id),

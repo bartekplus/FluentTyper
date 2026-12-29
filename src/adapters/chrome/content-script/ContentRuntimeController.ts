@@ -14,13 +14,16 @@ import { getDeepActiveElement, isInDocument } from "@core/application/dom-utils"
 import {
   CMD_CONTENT_SCRIPT_ADD_TO_DICTIONARY,
   CMD_CONTENT_SCRIPT_DISABLE_REVIEW_RULE,
+  CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE,
   CMD_CONTENT_SCRIPT_REVIEW_SPELLING,
   CMD_FIELD_PREFERENCES,
 } from "@core/domain/constants";
 import { isCodeSafeGrammarRule } from "@core/domain/grammar/ruleCatalog";
 import type {
   ContentScriptAddToDictionaryMessage,
+  ContentScriptResolveEmojiShortcodeMessage,
   ContentScriptReviewSpellingMessage,
+  ResolveEmojiShortcodeResponse,
   ReviewSpellingResponse,
   ContentScriptPredictRequestContext,
   PredictResponseContext,
@@ -711,6 +714,20 @@ export class ContentRuntimeController {
       inline_suggestion: this.config.inline_suggestion,
       preferNativeAutocomplete: this.config.preferNativeAutocomplete,
       emojiSuggestions: this.config.emojiSuggestions === true && !this.config.codeMode,
+      resolveEmojiShortcode:
+        this.config.emojiSuggestions === true && !this.config.codeMode
+          ? async (query: string) => {
+              const message: ContentScriptResolveEmojiShortcodeMessage = {
+                command: CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE,
+                context: { query },
+              };
+              const response = await chrome.runtime.sendMessage<
+                ContentScriptResolveEmojiShortcodeMessage,
+                ResolveEmojiShortcodeResponse | undefined
+              >(message);
+              return typeof response?.emoji === "string" ? response.emoji : null;
+            }
+          : undefined,
       // Code mode keeps FluentTyper from rewriting code: only rules that never
       // touch code run.
       enabledGrammarRules: this.config.codeMode

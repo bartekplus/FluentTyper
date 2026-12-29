@@ -2304,4 +2304,201 @@ describe("SuggestionManager", () => {
     const menuItems = querySuggestionMenuItems();
     expect(menuItems.length).toBe(1);
   });
+
+  test("horizontal row mode navigates with Left/Right, shows ←→ footer hint, and dismisses on Up/Down (#541)", async () => {
+    const { manager, getPrediction } = createManager({
+      horizontalSuggestions: true,
+      showSuggestionFooter: true,
+      autocompleteOnTab: true,
+      autocompleteOnEnter: false,
+      autocomplete: false,
+    });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    manager.queryAndAttachHelper();
+
+    input.focus();
+    input.value = "hel";
+    input.setSelectionRange(3, 3);
+    dispatchInput(input, { inputType: "insertText" });
+
+    const request = await waitForNextCall(getPrediction);
+    manager.fulfillPrediction(
+      buildResponse(request, { predictions: ["hello ", "help ", "helmet "] }),
+    );
+
+    const menu = menuFor(input);
+    expect(menu?.getAttribute("data-ft-layout")).toBe("horizontal");
+    expect(menu?.shadowRoot?.querySelector(".ft-suggestion-footer")?.textContent).toContain("←→");
+    expect(querySuggestionMenuItemByIndex(0)?.classList.contains("highlight")).toBe(true);
+
+    const rightEvent = dispatchKeydown(input, "ArrowRight");
+    expect(rightEvent.defaultPrevented).toBe(true);
+    expect(querySuggestionMenuItemByIndex(1)?.classList.contains("highlight")).toBe(true);
+
+    const leftEvent = dispatchKeydown(input, "ArrowLeft");
+    expect(leftEvent.defaultPrevented).toBe(true);
+    expect(querySuggestionMenuItemByIndex(0)?.classList.contains("highlight")).toBe(true);
+
+    // ArrowDown must not be consumed in horizontal mode and dismisses the menu.
+    const downEvent = dispatchKeydown(input, "ArrowDown");
+    expect(downEvent.defaultPrevented).toBe(false);
+    expect(menu?.style.display).toBe("none");
+  });
+
+  test("wraps selected text with quotes and brackets and preserves inner selection (#541)", () => {
+    const { manager } = createManager({
+      enabledGrammarRules: ["autoBracketClose"],
+    });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    manager.queryAndAttachHelper();
+
+    input.focus();
+    input.value = "say hello world";
+    input.setSelectionRange(4, 9);
+
+    const quoteEvent = dispatchKeydown(input, '"');
+    expect(quoteEvent.defaultPrevented).toBe(true);
+    expect(input.value).toBe('say "hello" world');
+    expect(input.selectionStart).toBe(5);
+    expect(input.selectionEnd).toBe(10);
+
+    // Chaining a second wrapper wraps the inner selection again.
+    const parenEvent = dispatchKeydown(input, "(");
+    expect(parenEvent.defaultPrevented).toBe(true);
+    expect(input.value).toBe('say "(hello)" world');
+    expect(input.selectionStart).toBe(6);
+    expect(input.selectionEnd).toBe(11);
+  });
+
+  test("wraps selected text with smart quotes when smartQuoteNormalization is enabled (#541)", () => {
+    const { manager } = createManager({
+      enabledGrammarRules: ["autoBracketClose", "smartQuoteNormalization"],
+      lang: "en_US",
+    });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    manager.queryAndAttachHelper();
+
+    input.focus();
+    input.value = "say hello";
+    input.setSelectionRange(4, 9);
+
+    const event = dispatchKeydown(input, '"');
+    expect(event.defaultPrevented).toBe(true);
+    expect(input.value).toBe("say “hello”");
+    expect(input.selectionStart).toBe(5);
+    expect(input.selectionEnd).toBe(10);
+  });
+
+  test("wraps plain single-text-node contenteditable selection without flattening rich HTML (#541)", () => {
+    const { manager } = createManager({
+      enabledGrammarRules: ["autoBracketClose"],
+    });
+    const editable = createEditor("<p>hello world</p>");
+    manager.queryAndAttachHelper();
+
+    const textNode = editable.querySelector("p")!.firstChild as Text;
+    editable.focus();
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, 5);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    const event = dispatchKeydown(editable, "[");
+    expect(event.defaultPrevented).toBe(true);
+    expect(editable.textContent).toBe("[hello] world");
+
+    // Rich selection spanning element boundaries is left untouched so HTML is never flattened.
+    const rich = createEditor("<p><b>hello</b> world</p>");
+    manager.queryAndAttachHelper();
+    rich.focus();
+    const richRange = document.createRange();
+    richRange.setStart(rich.querySelector("b")!.firstChild!, 0);
+    richRange.setEnd(rich.querySelector("p")!.lastChild!, 6);
+    selection.removeAllRanges();
+    selection.addRange(richRange);
+
+    const richEvent = dispatchKeydown(rich, '"');
+    expect(richEvent.defaultPrevented).toBe(false);
+    expect(rich.innerHTML).toBe("<p><b>hello</b> world</p>");
+  });
+
+  test("pressing Space right after accepting a suggestion does not trigger doubleSpaceToPeriod (#541)", async () => {
+    const { manager, getPrediction } = createManager({
+      enabledGrammarRules: ["doubleSpaceToPeriod", "collapseRepeatedSpaces"],
+      insertSpaceAfterAutocomplete: true,
+      autocompleteOnTab: true,
+    });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    manager.queryAndAttachHelper();
+
+    input.focus();
+    input.value = "hel";
+    input.setSelectionRange(3, 3);
+    dispatchInput(input, { inputType: "insertText" });
+
+    const request = await waitForNextCall(getPrediction);
+    manager.fulfillPrediction(buildResponse(request, { predictions: ["hello "] }));
+
+    dispatchKeydown(input, "Tab");
+    expect(input.value).toBe("hello ");
+
+    // Immediately pressing Space once after auto-space collapses instead of inserting ". ".
+    dispatchKeydown(input, " ");
+    input.value = "hello  ";
+    input.setSelectionRange(7, 7);
+    dispatchInput(input, { inputType: "insertText" });
+    expect(input.value).toBe("hello ");
+  });
+
+  test("auto-expands closed :shortcode: emoji without popup selection and cancels stale edits (#541)", async () => {
+    let resolveDeferred: ((value: string | null) => void) | null = null;
+    const resolveEmojiShortcode = jest.fn(async (query: string) => {
+      if (query === "joy") return "😂";
+      if (query === "slow") {
+        return new Promise<string | null>((resolve) => {
+          resolveDeferred = resolve;
+        });
+      }
+      return null;
+    });
+    const { manager } = createManager({
+      emojiSuggestions: true,
+      resolveEmojiShortcode,
+      enabledGrammarRules: [],
+    });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    manager.queryAndAttachHelper();
+
+    input.focus();
+    input.value = "hi :joy:";
+    input.setSelectionRange(8, 8);
+    dispatchKeydown(input, ":");
+    dispatchInput(input, { inputType: "insertText" });
+
+    await waitFor(() => input.value === "hi 😂");
+    expect(resolveEmojiShortcode).toHaveBeenCalledWith("joy");
+    expect(input.selectionStart).toBe(5);
+
+    // If the user keeps typing before a slow lookup finishes, the stale expansion is dropped.
+    input.value = "hi :slow:";
+    input.setSelectionRange(9, 9);
+    dispatchKeydown(input, ":");
+    dispatchInput(input, { inputType: "insertText" });
+    await waitFor(() => resolveDeferred !== null);
+
+    input.value = "hi :slow: more";
+    input.setSelectionRange(14, 14);
+    dispatchKeydown(input, "e");
+    dispatchInput(input, { inputType: "insertText" });
+    resolveDeferred!("🐢");
+    await Bun.sleep(20);
+    expect(input.value).toBe("hi :slow: more");
+  });
 });

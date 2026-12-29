@@ -1,6 +1,6 @@
 import { isSearchField } from "./NativeAutocompleteConflictDetector";
 import { isNativeUndoChord, isQuickFixChord } from "./keyboardShortcuts";
-import { isSuggestionMenuReversed } from "./SuggestionMenuHost";
+import { isSuggestionMenuHorizontal, isSuggestionMenuReversed } from "./SuggestionMenuHost";
 import type { SuggestionEntry } from "./types";
 
 interface SuggestionKeyboardHandlerOptions {
@@ -86,8 +86,11 @@ export class SuggestionKeyboardHandler {
       (key === "Tab" && this.options.autocompleteOnTab) ||
       (key === "Enter" && this.options.autocompleteOnEnter) ||
       (key === " " && this.options.autocompleteOnSpace && !isSearchField(entry.elem));
-    const isActiveKey =
-      key === "Escape" || key === "ArrowUp" || key === "ArrowDown" || key === " " || isAcceptKey;
+    const horizontal = isSuggestionMenuHorizontal(entry.menu);
+    const isNavKey = horizontal
+      ? key === "ArrowLeft" || key === "ArrowRight"
+      : key === "ArrowUp" || key === "ArrowDown";
+    const isActiveKey = key === "Escape" || isNavKey || key === " " || isAcceptKey;
 
     if (!isActiveKey && !isInlineTab && digitIndex === null) {
       return;
@@ -134,11 +137,17 @@ export class SuggestionKeyboardHandler {
     }
 
     const rows = menuSuggestionRows(entry, this.options.inlineSuggestionEnabled);
-    if (key === "ArrowDown" || key === "ArrowUp") {
+    if (isNavKey) {
       this.options.consumeKeyboardEvent(keyboardEvent);
-      // Arrows follow the screen: a reversed menu lists the next item above.
-      const reversed = isSuggestionMenuReversed(entry.menu);
-      this.moveSelection(entry, rows, (key === "ArrowDown") !== reversed ? 1 : -1);
+      if (horizontal) {
+        const rtl =
+          entry.menu.ownerDocument?.defaultView?.getComputedStyle(entry.menu).direction === "rtl";
+        this.moveSelection(entry, rows, (key === "ArrowRight") !== rtl ? 1 : -1);
+      } else {
+        // Arrows follow the screen: a reversed menu lists the next item above.
+        const reversed = isSuggestionMenuReversed(entry.menu);
+        this.moveSelection(entry, rows, (key === "ArrowDown") !== reversed ? 1 : -1);
+      }
       return;
     }
 

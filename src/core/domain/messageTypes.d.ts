@@ -231,6 +231,10 @@ export type Message =
       command: "CMD_CONTENT_SCRIPT_REVIEW_ENGINE";
       context: import("./contracts/reviewEngine").ReviewEngineRequest;
     }
+  | {
+      command: "CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE";
+      context: { query: string };
+    }
   | { command: "CMD_GET_HOSTNAME" }
   | {
       command: "CMD_BACKGROUND_PAGE_UPDATE_LANG_CONFIG";
@@ -352,6 +356,13 @@ export type ContentScriptReviewEngineMessage = Extract<
   Message,
   { command: "CMD_CONTENT_SCRIPT_REVIEW_ENGINE" }
 >;
+export type ContentScriptResolveEmojiShortcodeMessage = Extract<
+  Message,
+  { command: "CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE" }
+>;
+export interface ResolveEmojiShortcodeResponse {
+  emoji: string | null;
+}
 /** Words to look up for review; `before` is up to two preceding words, for ranking. */
 export interface ReviewSpellingRequestContext {
   lang: string;

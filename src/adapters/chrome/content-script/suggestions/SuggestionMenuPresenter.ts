@@ -179,6 +179,7 @@ export class SuggestionMenuPresenter {
           // Digit keys reach the first nine suggestions ("0" is the tenth, not hinted).
           digitCount: model.showShortcutDigits ? Math.min(model.suggestions.length, 9) : 0,
           language: model.uiLanguage || navigator.language || "en",
+          horizontal: model.horizontal,
         })
       : [];
     footer.innerHTML = buildSuggestionFooterHtml(hints, model.menuHeader);

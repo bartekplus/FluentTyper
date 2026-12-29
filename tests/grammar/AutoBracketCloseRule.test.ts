@@ -46,12 +46,12 @@ describe("AutoBracketCloseRule", () => {
     });
   });
 
-  // Auto-close after a space, at the start or before a different character, and skip over a matching close character.
+  // Auto-close after a space, at the start or before a non-word character, and skip over a matching close character.
   test.each([
     ["text[", "", "[]"],
-    ["hello '", "world", "''"],
-    ["'", "world", "''"],
-    ["hello <", "world", "<>"],
+    ["hello '", " world", "''"],
+    ["'", " world", "''"],
+    ["hello <", " world", "<>"],
     ["(", "]rest", "()"],
     ["text}", "}more", "}"],
     ["it's'", "'rest", "'"],
@@ -61,11 +61,17 @@ describe("AutoBracketCloseRule", () => {
     expect(rule.apply(context(before, after))?.replacement).toBe(replacement);
   });
 
-  // No auto-close or overtype after a word character, and no overtype without a matching close character.
+  // No auto-close before or after a word character (#541), and no overtype without a matching close character.
   test.each([
     ["it'", "s a test"],
     ['word"', " more"],
     ["word`", " more"],
+    ['"', "word"],
+    ['hello "', "world"],
+    ["'", "world"],
+    ["hello '", "world"],
+    ["(", "word"],
+    ["hello <", "world"],
     ["value<", "3"],
     ["value>", ">3"],
     ["text)", "other"],

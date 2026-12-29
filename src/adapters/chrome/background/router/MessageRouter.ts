@@ -6,6 +6,7 @@ import {
   CMD_CONTENT_SCRIPT_DISABLE_REVIEW_RULE,
   CMD_CONTENT_SCRIPT_REVIEW_SPELLING,
   CMD_CONTENT_SCRIPT_REVIEW_ENGINE,
+  CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE,
   CMD_BACKGROUND_PAGE_UPDATE_LANG_CONFIG,
   CMD_CONTENT_SCRIPT_GET_CONFIG,
   CMD_CONTENT_SCRIPT_PREDICT_REQ,
@@ -55,6 +56,7 @@ import {
   logError,
 } from "@core/domain/error";
 import { CoreSettingsRepository } from "@core/application/repositories/CoreSettingsRepository";
+import { resolveClosedEmojiShortcode } from "@core/domain/emojiSuggestions";
 import { parseSpellingRequest } from "@core/domain/grammar/review/reviewSpelling";
 import type { BackgroundServiceWorker } from "../BackgroundServiceWorker";
 import type { PredictionConfigOverride } from "../PredictionTypes";
@@ -80,6 +82,7 @@ const ROUTED_MESSAGE_COMMANDS = [
   CMD_CONTENT_SCRIPT_DISABLE_REVIEW_RULE,
   CMD_CONTENT_SCRIPT_REVIEW_SPELLING,
   CMD_CONTENT_SCRIPT_REVIEW_ENGINE,
+  CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE,
   CMD_OPTIONS_PAGE_CONFIG_CHANGE,
   CMD_CONTENT_SCRIPT_GET_CONFIG,
   CMD_CONTENT_SCRIPT_USAGE_EVENT,
@@ -232,6 +235,8 @@ export class MessageRouter {
       },
       [CMD_CONTENT_SCRIPT_REVIEW_SPELLING]: (payload) =>
         this.handleContentScriptReviewSpelling(payload),
+      [CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE]: (payload) =>
+        this.handleContentScriptResolveEmojiShortcode(payload),
       // Review detection (scan, proof, typing-time proposals) for this sender's review sessions.
       [CMD_CONTENT_SCRIPT_REVIEW_ENGINE]: async ({ request, sender, sendResponse, worker }) => {
         const routing = requireSenderRoutingContext(sender, "review engine request");
@@ -550,6 +555,28 @@ export class MessageRouter {
       response = { ok: false, error: "resource-failed" };
     }
     sendResponse(response);
+  }
+
+  private async handleContentScriptResolveEmojiShortcode(
+    payload: CommandPayload<typeof CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE>,
+  ): Promise<void> {
+    const { request, sender, sendResponse, worker } = payload;
+    const query = typeof request.context?.query === "string" ? request.context.query : "";
+    if (!query) {
+      sendResponse({ emoji: null });
+      return;
+    }
+    const domainURL = resolveSenderDomain(sender);
+    const [emojiEnabled, domainSettings] = await Promise.all([
+      new CoreSettingsRepository(worker.settingsManager).getEmojiSuggestions(),
+      worker.domainSettingsCache.resolve(worker.settingsManager, domainURL),
+    ]);
+    if (!emojiEnabled || domainSettings.codeMode) {
+      sendResponse({ emoji: null });
+      return;
+    }
+    const match = resolveClosedEmojiShortcode(query);
+    sendResponse({ emoji: match?.emoji ?? null });
   }
 
   private async handleContentScriptGetConfig(

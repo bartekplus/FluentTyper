@@ -74,8 +74,10 @@ export function resolveAcceptedSuggestionSpaceState(args: {
   };
 }
 
-// ArrowUp and ArrowDown are not here: they move the selection in the suggestion menu.
+// ArrowUp and ArrowDown navigate the vertical menu; horizontal menus consume ArrowLeft/ArrowRight
+// first, so vertical arrows dismiss horizontal menus while horizontal arrows dismiss vertical ones.
 const CARET_MOVE_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"];
+const VERTICAL_ARROW_KEYS = ["ArrowUp", "ArrowDown"];
 
 function isSelectAll(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">): boolean {
   return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a";
@@ -83,8 +85,13 @@ function isSelectAll(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">):
 
 export function shouldDismissSuggestionsOnKeydown(
   event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">,
+  horizontalMenuVisible = false,
 ): boolean {
-  return isSelectAll(event) || CARET_MOVE_KEYS.includes(event.key);
+  return (
+    isSelectAll(event) ||
+    CARET_MOVE_KEYS.includes(event.key) ||
+    (horizontalMenuVisible && VERTICAL_ARROW_KEYS.includes(event.key))
+  );
 }
 
 export function shouldInvalidatePendingExtensionEditOnKeydown(

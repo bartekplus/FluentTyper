@@ -45,9 +45,11 @@ export function buildSuggestionKeyHints(args: {
   digitCount: number;
   /** A BCP 47 tag such as navigator.language; unknown languages get English. */
   language: string;
+  /** Single-row horizontal layout navigates with Left/Right instead of Up/Down. */
+  horizontal?: boolean;
 }): SuggestionKeyHint[] {
   const [navigate, accept, pick, dismiss] = LABELS[baseLanguage(args.language)] ?? LABELS.en;
-  const hints: SuggestionKeyHint[] = [{ keys: "↑↓", label: navigate }];
+  const hints: SuggestionKeyHint[] = [{ keys: args.horizontal ? "←→" : "↑↓", label: navigate }];
   if (args.acceptKeys.length > 0) {
     hints.push({ keys: args.acceptKeys.join(" "), label: accept });
   }

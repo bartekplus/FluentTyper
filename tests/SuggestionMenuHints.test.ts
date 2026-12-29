@@ -28,4 +28,19 @@ describe("SuggestionMenuHints", () => {
       { keys: "Esc", label: "schließen" },
     ]);
   });
+
+  test("shows left/right arrow hints in horizontal row layout (#541)", () => {
+    const hints = buildSuggestionKeyHints({
+      acceptKeys: ["Tab"],
+      digitCount: 3,
+      language: "en-US",
+      horizontal: true,
+    });
+    expect(hints).toEqual([
+      { keys: "←→", label: "navigate" },
+      { keys: "Tab", label: "accept" },
+      { keys: "1–3", label: "pick" },
+      { keys: "Esc", label: "dismiss" },
+    ]);
+  });
 });
