@@ -152,6 +152,11 @@ def main() -> int:
     if try_download_language(lang, lang, dest_dir):
         return 0
 
+    # wooorm/dictionaries uses BCP-47 hyphens for regional variants (e.g. "pt-PT").
+    bcp47_lang = lang.replace("_", "-")
+    if bcp47_lang != lang and try_download_language(bcp47_lang, lang, dest_dir):
+        return 0
+
     # Fallback to short language code if full locale code is unavailable.
     short_lang = lang[:2]
     if try_download_language(short_lang, lang, dest_dir):

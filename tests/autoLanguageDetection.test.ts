@@ -334,3 +334,85 @@ test("unsupported detected text never uses page hints or an unrelated fallback",
     }),
   ).toMatchObject({ resolvedLanguage: "pl_PL", source: "manual_lock" });
 });
+
+describe("Portuguese regional variant disambiguation (pt_BR vs pt_PT)", () => {
+  const sample = "Amanhã vamos apanhar o autocarro para Lisboa.";
+
+  test("bare pt detection resolves to pt_PT when only pt_PT is enabled", () => {
+    const result = resolveAutoLanguageDecision({
+      allowedLanguages: ["en_US", "pt_PT"],
+      fallbackLanguage: "en_US",
+      sampleText: sample,
+      browserDetections: [{ language: "pt", percentage: 98 }],
+      session: emptySession,
+    });
+    expect(result).toMatchObject({
+      resolvedLanguage: "pt_PT",
+      stableLanguage: "pt_PT",
+      source: "detection",
+    });
+  });
+
+  test("document lang pt-PT wins when both pt_BR and pt_PT are enabled", () => {
+    const result = resolveAutoLanguageDecision({
+      allowedLanguages: ["en_US", "pt_BR", "pt_PT"],
+      fallbackLanguage: "en_US",
+      sampleText: sample,
+      browserDetections: [{ language: "pt", percentage: 98 }],
+      documentLanguageHint: "pt-PT",
+      session: emptySession,
+    });
+    expect(result).toMatchObject({
+      resolvedLanguage: "pt_PT",
+      stableLanguage: "pt_PT",
+      source: "detection",
+    });
+  });
+
+  test("site prior pt_PT breaks bare pt tie when no regional document hint is present", () => {
+    const result = resolveAutoLanguageDecision({
+      allowedLanguages: ["en_US", "pt_BR", "pt_PT"],
+      fallbackLanguage: "en_US",
+      sampleText: sample,
+      browserDetections: [{ language: "pt", percentage: 98 }],
+      sitePriorLanguage: "pt_PT",
+      sitePriorConfidence: 0.7,
+      session: emptySession,
+    });
+    expect(result).toMatchObject({
+      resolvedLanguage: "pt_PT",
+      stableLanguage: "pt_PT",
+      source: "detection",
+    });
+  });
+
+  test("fallbackLanguage pt_PT breaks bare pt tie when both variants are enabled", () => {
+    const result = resolveAutoLanguageDecision({
+      allowedLanguages: ["en_US", "pt_BR", "pt_PT"],
+      fallbackLanguage: "pt_PT",
+      sampleText: sample,
+      browserDetections: [{ language: "pt", percentage: 98 }],
+      session: emptySession,
+    });
+    expect(result).toMatchObject({
+      resolvedLanguage: "pt_PT",
+      stableLanguage: "pt_PT",
+      source: "detection",
+    });
+  });
+
+  test("document lang pt-PT provides provisional pt_PT before qualified evidence", () => {
+    const result = resolveAutoLanguageDecision({
+      allowedLanguages: ["en_US", "pt_BR", "pt_PT"],
+      fallbackLanguage: "en_US",
+      sampleText: "Ol",
+      browserDetections: [],
+      documentLanguageHint: "pt-PT",
+      session: emptySession,
+    });
+    expect(result).toMatchObject({
+      resolvedLanguage: "pt_PT",
+      source: "provisional_document",
+    });
+  });
+});

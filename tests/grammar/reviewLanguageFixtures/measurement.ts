@@ -105,6 +105,23 @@ export const measurement: RuleFixtures = {
       "Abra o arquivo v2.",
     ],
   },
+  pt_PT: {
+    pos: [
+      ["A água ferve a 373°K mais ou menos.", `A água ferve a 373${NB}K mais ou menos.`],
+      ["Pesa 10kg no total.", `Pesa 10${NB}kg no total.`],
+      ["Andámos 5km hoje.", `Andámos 5${NB}km hoje.`],
+      ["A tábua tem 20cm de largura.", `A tábua tem 20${NB}cm de largura.`],
+      ["Adicione 100ml de leite.", `Adicione 100${NB}ml de leite.`],
+      ["Pesa 2,5kg a mais.", `Pesa 2,5${NB}kg a mais.`],
+    ],
+    neg: [
+      "Pesa 10 kg no total.",
+      "Imprima em papel A4.",
+      "Guarde como mp3.",
+      "Use margin: 10px no CSS.",
+      "Abra o ficheiro v2.",
+    ],
+  },
   sv_SE: {
     pos: [
       ["Vatten kokar vid 373°K ungefär.", `Vatten kokar vid 373${NB}K ungefär.`],
@@ -270,6 +287,22 @@ export const currency: RuleFixtures = {
       "Use o conversor BRL2USD.",
       "Toque o arquivo mp3.",
       "Pegue a folha A4.",
+    ],
+  },
+  pt_PT: {
+    pos: [
+      ["Custa 5€ hoje.", `Custa 5${NB}€ hoje.`],
+      ["Pague 10EUR agora.", `Pague 10${NB}EUR agora.`],
+      ["Foram 20USD no ano passado.", `Foram 20${NB}USD no ano passado.`],
+      ["Envie 15GBP por favor.", `Envie 15${NB}GBP por favor.`],
+      ["Custa 3,50€ cada.", `Custa 3,50${NB}€ cada.`],
+    ],
+    neg: [
+      "Custa 5 € hoje.",
+      "Custa 5 € hoje.",
+      "Use o conversor EUR2USD.",
+      "Reproduza o ficheiro mp3.",
+      "Pegue na folha A4.",
     ],
   },
   sv_SE: {

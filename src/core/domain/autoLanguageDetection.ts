@@ -2,8 +2,9 @@ import {
   baseLanguage,
   hasQualifiedLanguageEvidence,
   LANGUAGE_TOKEN_REGEX,
-  SUPPORTED_LANGUAGES_SHORT_CODE,
   languageMatchesScript,
+  normalizeLanguageTag,
+  resolveShortLanguageCode,
   SUPPORTED_PREDICTION_LANGUAGE_KEYS,
   TEXT_EXPANDER_LANG,
 } from "./lang";
@@ -91,6 +92,7 @@ function clampProbability(value: unknown): number {
 function resolveHintLanguage(
   language: string | null | undefined,
   allowedLanguages: string[],
+  preferredLanguage?: string | null,
 ): string | null {
   if (typeof language !== "string") {
     return null;
@@ -102,8 +104,11 @@ function resolveHintLanguage(
   if (allowedLanguages.includes(trimmed)) {
     return trimmed;
   }
-  const resolved = SUPPORTED_LANGUAGES_SHORT_CODE[baseLanguage(trimmed)];
-  return resolved && allowedLanguages.includes(resolved) ? resolved : null;
+  const normalized = normalizeLanguageTag(trimmed);
+  if (allowedLanguages.includes(normalized)) {
+    return normalized;
+  }
+  return resolveShortLanguageCode(baseLanguage(normalized), allowedLanguages, preferredLanguage);
 }
 
 function getStrongScriptLanguage(
@@ -280,9 +285,29 @@ export function resolveAutoLanguageDecision(
   const sampleText = extractAutoLanguageSample(input.sampleText);
   const atTokenBoundary = isTokenBoundary(input.sampleText);
   const pasteLikeInput = input.inputAction === "other";
-  const documentLanguageHint = resolveHintLanguage(input.documentLanguageHint, candidateLanguages);
-  const pageLanguageHint = resolveHintLanguage(input.pageLanguageHint, candidateLanguages);
-  const sitePriorLanguage = resolveHintLanguage(input.sitePriorLanguage, candidateLanguages);
+  const manualLockLanguage = resolveHintLanguage(
+    input.session.manualLockLanguage,
+    input.allowedLanguages,
+  );
+  const fallbackLanguage =
+    resolveHintLanguage(input.fallbackLanguage, input.allowedLanguages) ||
+    input.allowedLanguages[0];
+  const stableLanguage = resolveHintLanguage(input.session.stableLanguage, input.allowedLanguages);
+  const sitePriorLanguage = resolveHintLanguage(
+    input.sitePriorLanguage,
+    candidateLanguages,
+    stableLanguage ?? fallbackLanguage,
+  );
+  const documentLanguageHint = resolveHintLanguage(
+    input.documentLanguageHint,
+    candidateLanguages,
+    sitePriorLanguage ?? stableLanguage ?? fallbackLanguage,
+  );
+  const pageLanguageHint = resolveHintLanguage(
+    input.pageLanguageHint,
+    candidateLanguages,
+    documentLanguageHint ?? sitePriorLanguage ?? stableLanguage ?? fallbackLanguage,
+  );
   const currentToken = extractCurrentToken(input.sampleText);
   // The strong script is judged on the token being typed, not on the whole
   // rolling sample: the sample still contains the previous script after a
@@ -296,14 +321,6 @@ export function resolveAutoLanguageDecision(
   const hasQualifiedEvidence =
     Boolean(strongScriptLanguage) || hasQualifiedLanguageEvidence(sampleText);
 
-  const manualLockLanguage = resolveHintLanguage(
-    input.session.manualLockLanguage,
-    input.allowedLanguages,
-  );
-  const fallbackLanguage =
-    resolveHintLanguage(input.fallbackLanguage, input.allowedLanguages) ||
-    input.allowedLanguages[0];
-  const stableLanguage = resolveHintLanguage(input.session.stableLanguage, input.allowedLanguages);
   let pendingLanguage = resolveHintLanguage(input.session.pendingLanguage, input.allowedLanguages);
   let pendingConfirmations = Number.isFinite(input.session.pendingConfirmations)
     ? Math.max(0, Math.round(input.session.pendingConfirmations))
@@ -352,6 +369,24 @@ export function resolveAutoLanguageDecision(
     return settle("und", null, "unsupported", stableLanguage !== null, false);
   }
 
+  const preferredVariantForBase = (language: string): string | null => {
+    const base = baseLanguage(language);
+    for (const candidate of [
+      documentLanguageHint,
+      pageLanguageHint,
+      sitePriorLanguage,
+      stableLanguage,
+      fallbackLanguage,
+    ]) {
+      if (candidate && baseLanguage(candidate) === base) {
+        return candidate;
+      }
+    }
+    return null;
+  };
+  const resolveDetectionLanguage = (language: string): string | null =>
+    resolveHintLanguage(language, candidateLanguages, preferredVariantForBase(language));
+
   // Reliable evidence for a disabled/unsupported language must not select an unrelated fallback.
   const detections = input.browserDetections.filter((detection) =>
     languageMatchesScript(detection.language, sampleText),
@@ -362,7 +397,7 @@ export function resolveAutoLanguageDecision(
     dominantDetection &&
     dominantDetection.percentage >= 80 &&
     languageMatchesScript(dominantDetection.language, currentToken || sampleText) &&
-    !resolveHintLanguage(dominantDetection.language, candidateLanguages)
+    !resolveDetectionLanguage(dominantDetection.language)
   ) {
     return settle("und", null, "unsupported", stableLanguage !== null, false);
   }
@@ -372,7 +407,7 @@ export function resolveAutoLanguageDecision(
     scores.set(language, 0);
   }
   for (const detection of detections) {
-    const language = resolveHintLanguage(detection.language, candidateLanguages);
+    const language = resolveDetectionLanguage(detection.language);
     if (!language) {
       continue;
     }

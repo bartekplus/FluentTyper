@@ -5,7 +5,18 @@ import { runsInReviewLanguage } from "../../src/core/domain/grammar/review/revie
 import type { CatalogRuleId } from "../../src/core/domain/grammar/ruleCatalog";
 import { ALL_RULES, scan } from "./reviewHarness";
 
-const LOCALES = ["en_US", "fr_FR", "de_DE", "es_ES", "pt_BR", "pl_PL", "sv_SE", "el_GR", "ar_SA"];
+const LOCALES = [
+  "en_US",
+  "fr_FR",
+  "de_DE",
+  "es_ES",
+  "pt_BR",
+  "pt_PT",
+  "pl_PL",
+  "sv_SE",
+  "el_GR",
+  "ar_SA",
+];
 
 /** Plain correct sentences of our own in each Review language. */
 const SENTENCES: Record<string, string> = {
@@ -24,6 +35,9 @@ const SENTENCES: Record<string, string> = {
   pt_BR:
     "Não, obrigado, eu já almocei. Passamos o verão na Costa Azul. " +
     "Parece que vai chover, então leve um guarda-chuva.",
+  pt_PT:
+    "Não, obrigado, já almocei. Passámos o verão no Algarve. " +
+    "Parece que vai chover, por isso leve um guarda-chuva.",
   pl_PL:
     "Nie, dziękuję, już jadłem obiad. Spędzamy lato nad morzem. " +
     "Wygląda na to, że będzie padać, więc weź parasol.",
@@ -45,6 +59,7 @@ const CORPORA: Record<string, string> = {
   de_DE: "german-clean",
   es_ES: "spanish-clean",
   pt_BR: "portuguese-clean",
+  pt_PT: "portuguese-clean",
   pl_PL: "polish-clean",
   ar_SA: "arabic-clean",
 };

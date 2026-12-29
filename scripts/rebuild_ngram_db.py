@@ -37,8 +37,8 @@ HPLT_LANGS = {
 }
 # HPLT segment language ID tags Croatian lines as the Serbo-Croatian macro-language.
 SEGMENT_LANGS = {"hrv_Latn": ("hrv_Latn", "hbs_Latn")}
-# European Portuguese spelling differs from pt_BR, so keep only Brazilian hosts.
-VARIANT_URL_SUFFIX = {"pt_BR": ".br"}
+# Separate Brazilian and European Portuguese corpora by country-code TLD.
+VARIANT_URL_SUFFIX = {"pt_BR": ".br", "pt_PT": ".pt"}
 
 TARGET_MB_DEFAULT = 1000
 ORDER_DEFAULT = 4

@@ -37,6 +37,7 @@ describe("measurement formatting adversarial verification", () => {
       ["de_DE", "Masse: 1,50kg ", `Masse: 1,50${NBSP}kg `],
       ["pl_PL", "Masa: 1,50kg ", `Masa: 1,50${NBSP}kg `],
       ["pt_BR", "Massa: 1,50kg ", `Massa: 1,50${NBSP}kg `],
+      ["pt_PT", "Massa: 1,50kg ", `Massa: 1,50${NBSP}kg `],
       [
         "ar_SA",
         "\u0627\u0644\u0643\u062a\u0644\u0629: 1.50kg ",
@@ -88,6 +89,8 @@ describe("measurement formatting adversarial verification", () => {
       ["de_DE", "Wir verbrauchen 12.500kWh ", `Wir verbrauchen 12.500${NBSP}kWh `],
       ["de_DE", "Er wiegt 1.250,5kg ", `Er wiegt 1.250,5${NBSP}kg `],
       ["pt_BR", "O caminhão leva 3.000kg ", `O caminhão leva 3.000${NBSP}kg `],
+      ["pt_PT", "O camião leva 3.000kg ", `O camião leva 3.000${NBSP}kg `],
+      ["pt_PT", "O camião leva 3 000kg ", `O camião leva 3 000${NBSP}kg `],
       ["pt_BR", "Consumo de 1.200.000kWh ", `Consumo de 1.200.000${NBSP}kWh `],
       ["fr_FR", "Il pèse 2 000kg ", `Il pèse 2 000${NBSP}kg `],
     ] as const;

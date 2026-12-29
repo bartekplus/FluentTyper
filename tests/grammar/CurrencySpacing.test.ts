@@ -45,6 +45,7 @@ describe("currency spacing", () => {
       ["fr_FR", "Il coûte 12€ ", `Il coûte 12${NBSP}€ `],
       ["sv_SE", "Pris: 99kr ", `Pris: 99${NBSP}kr `],
       ["pt_BR", "Custa 100BRL ", `Custa 100${NBSP}BRL `],
+      ["pt_PT", "Custa 100EUR ", `Custa 100${NBSP}EUR `],
       ["ar_SA", "السعر 50SAR ", `السعر 50${NBSP}SAR `],
       ["ar_SA", "السعر ١٫٥SAR ", `السعر ١٫٥${NBSP}SAR `],
     ] as const;
@@ -116,7 +117,7 @@ describe("currency spacing", () => {
   });
 
   test("requires a verified locale", () => {
-    for (const lang of ["en_GB", "pt_PT", "en"]) {
+    for (const lang of ["en_GB", "fr_CA", "en"]) {
       expectUnchanged("Budget: 250EUR ", lang);
     }
     expect(rule.apply({ ...proseContext("Budget: 250EUR "), afterCursor: "x" })).toBeNull();

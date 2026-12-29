@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rebuild_ngram_db import filter_document, part_is_usable, split_heldout  # noqa: E402
+from rebuild_ngram_db import VARIANT_URL_SUFFIX, filter_document, part_is_usable, split_heldout  # noqa: E402
 
 FORUM = {"ID": 0.9, "OP": 0.2, "NA": 0.1, "HI": 0.1, "SP": 0.1, "MT": 0.05, "IP": 0.1, "ds": 0.05}
 ADS = {"ID": 0.1, "OP": 0.2, "NA": 0.6, "HI": 0.1, "SP": 0.1, "MT": 0.05, "IP": 0.88, "ds": 0.82}
@@ -82,6 +82,14 @@ class FilterDocumentTest(unittest.TestCase):
         pt = doc(text, url="https://blog.example.pt/post", lang="por_Latn")
         self.assertEqual(filter_document(br, "por_Latn", ".br"), [text])
         self.assertEqual(filter_document(pt, "por_Latn", ".br"), [])
+
+    def test_pt_pt_keeps_only_portuguese_hosts(self) -> None:
+        text = "Ontem fui ao supermercado comprar pão."
+        br = doc(text, url="https://blog.example.com.br/post", lang="por_Latn")
+        pt = doc(text, url="https://blog.example.pt/post", lang="por_Latn")
+        self.assertEqual(VARIANT_URL_SUFFIX.get("pt_PT"), ".pt")
+        self.assertEqual(filter_document(pt, "por_Latn", ".pt"), [text])
+        self.assertEqual(filter_document(br, "por_Latn", ".pt"), [])
 
 
 class SplitHeldoutTest(unittest.TestCase):

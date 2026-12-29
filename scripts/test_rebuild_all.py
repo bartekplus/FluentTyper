@@ -12,7 +12,16 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rebuild_all import RESOURCES_LANG_TEMPLATE_DIR, _drop_aspell_predictor  # noqa: E402
+from rebuild_all import RESOURCES_LANG_TEMPLATE_DIR, _drop_aspell_predictor, parse_languages  # noqa: E402
+
+
+class ParseLanguagesTest(unittest.TestCase):
+    def test_short_code_expands_all_variants(self) -> None:
+        self.assertEqual([lang.variant for lang in parse_languages(["pt"])], ["pt_BR", "pt_PT"])
+
+    def test_exact_variant_selects_only_that_variant(self) -> None:
+        self.assertEqual([lang.variant for lang in parse_languages(["pt_PT"])], ["pt_PT"])
+        self.assertEqual([lang.variant for lang in parse_languages(["pt_BR"])], ["pt_BR"])
 
 
 class DropAspellPredictorTest(unittest.TestCase):

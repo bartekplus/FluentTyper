@@ -852,6 +852,12 @@ export const MEASUREMENT_LOCALES = [
     groupMarks: ["."],
   },
   {
+    locale: "pt_PT",
+    separator: " ",
+    decimalMarks: [","],
+    groupMarks: [" ", " ", " ", "."],
+  },
+  {
     locale: "ar_SA",
     separator: " ",
     decimalMarks: ["."],

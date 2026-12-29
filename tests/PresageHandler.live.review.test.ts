@@ -164,6 +164,7 @@ describe("Review dictionary compatibility with packaged resources", () => {
       de_DE: "gut",
       pl_PL: "dom",
       pt_BR: "bom",
+      pt_PT: "bom",
       ar_SA: "كتاب",
     };
     for (const [lang, word] of Object.entries(words)) {
@@ -185,6 +186,15 @@ describe("Review dictionary compatibility with packaged resources", () => {
     expect(lookup("en_GB")![0]).toContain("receive");
     expect(lookup("en_GB")!.slice(1)).toEqual([null, null]);
     expect(handler.lookupSpelling("ja", [{ word: "日本語", before: "" }])).toBeNull();
-    expect(handler.lookupSpelling("pt_PT", [{ word: "bom", before: "" }])).toBeNull();
+    expect(handler.lookupSpelling("fr_CA", [{ word: "bonjour", before: "" }])).toBeNull();
+    // European Portuguese accepts European AO90 forms and flags Brazilian-only circumflex forms.
+    expect(
+      handler.lookupSpelling("pt_PT", [
+        { word: "económico", before: "um plano " },
+        { word: "facto", before: "um " },
+        { word: "telemóvel", before: "o meu " },
+        { word: "econômico", before: "um plano " },
+      ]),
+    ).toEqual([null, null, null, expect.arrayContaining(["económico"])]);
   });
 });

@@ -35,10 +35,22 @@ const CLEAN: Record<string, string> = {
   de_DE: "german",
   es_ES: "spanish",
   pt_BR: "portuguese",
+  pt_PT: "portuguese",
   pl_PL: "polish",
   ar_SA: "arabic",
 };
-const LANGS = ["en_US", "fr_FR", "de_DE", "es_ES", "pt_BR", "pl_PL", "sv_SE", "el_GR", "ar_SA"];
+const LANGS = [
+  "en_US",
+  "fr_FR",
+  "de_DE",
+  "es_ES",
+  "pt_BR",
+  "pt_PT",
+  "pl_PL",
+  "sv_SE",
+  "el_GR",
+  "ar_SA",
+];
 
 /**
  * The sources of the regexes Review builds at run time (frames, tables, helpers) with the `i`

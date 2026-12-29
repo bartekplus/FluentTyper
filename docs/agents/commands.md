@@ -133,7 +133,7 @@ What the script does:
    - Its language probability is 0.9 or more.
    - Its web register is everyday writing: forum or Q&A, opinion, review or blog, narrative or news, how-to, or spoken.
    - It is not machine-translated text, lyrics, an ad or sales text, a legal text, a product description, an encyclopedia text or a research text.
-   - For `pt_BR` only, the host ends in `.br`.
+   - For `pt_BR`, the host ends in `.br`; for `pt_PT`, the host ends in `.pt`.
 3. **Filter lines.** It keeps a line only if all of these are true:
    - Its segment language is the target language.
    - It has 4 or more words.

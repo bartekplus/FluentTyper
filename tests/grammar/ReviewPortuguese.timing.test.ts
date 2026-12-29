@@ -51,7 +51,10 @@ test("Portuguese frames stay fast on long runs of trigger words and spaces", () 
       150,
     ),
   ];
-  for (const text of inputs) expect(slowestChunkMs(text, "pt_BR")).toBeLessThan(100);
+  for (const text of inputs) {
+    expect(slowestChunkMs(text, "pt_BR")).toBeLessThan(100);
+    expect(slowestChunkMs(text, "pt_PT")).toBeLessThan(100);
+  }
   const live = { ...options, liveRules: [] };
   findLiveGrammarProposals(TRIGGERS.repeat(5), live);
   expect(cpuMs(() => findLiveGrammarProposals(TRIGGERS.repeat(5), live))).toBeLessThan(50);

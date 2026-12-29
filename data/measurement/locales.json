@@ -24,6 +24,12 @@
   },
   { "locale": "pt_BR", "separator": " ", "decimalMarks": [","], "groupMarks": ["."] },
   {
+    "locale": "pt_PT",
+    "separator": " ",
+    "decimalMarks": [","],
+    "groupMarks": ["\u202f", "\u00a0", " ", "."]
+  },
+  {
     "locale": "ar_SA",
     "separator": " ",
     "decimalMarks": ["."],

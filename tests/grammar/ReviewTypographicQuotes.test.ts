@@ -117,6 +117,20 @@ const FIXTURES: Record<string, Fixture> = {
     ],
     neg: ['A tela tem 15" de largura.', "Ela disse “sim” e saiu.", 'Ela disse "sim e saiu.'],
   },
+  pt_PT: {
+    pos: [
+      [
+        'Ela chamou-lhe "um pequeno milagre" no jantar.',
+        "Ela chamou-lhe “um pequeno milagre” no jantar.",
+      ],
+      ["Um copo d'água, por favor.", "Um copo d’água, por favor."],
+      [
+        `Ele disse: "O guia falou 'vire à esquerda' na ponte."`,
+        "Ele disse: “O guia falou ‘vire à esquerda’ na ponte.”",
+      ],
+    ],
+    neg: ['O ecrã tem 15" de largura.', "Ela disse “sim” e saiu.", 'Ela disse "sim e saiu.'],
+  },
   pl_PL: {
     pos: [
       ['Nazwał to "małym cudem" przy obiedzie.', "Nazwał to „małym cudem” przy obiedzie."],

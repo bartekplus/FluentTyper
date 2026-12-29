@@ -31,20 +31,21 @@ Changes to enabled languages or the configured fallback also invalidate automati
 
 ## Dictionaries and dialects
 
-The repository contains these ten Hunspell dictionaries in `resources_js/<language>/hunspell/`:
+The repository contains these eleven Hunspell dictionaries in `resources_js/<language>/hunspell/`:
 
-| Resource | Writing language   |
-| -------- | ------------------ |
-| `en_US`  | English, US        |
-| `fr_FR`  | French             |
-| `hr_HR`  | Croatian           |
-| `es_ES`  | Spanish            |
-| `el_GR`  | Greek              |
-| `sv_SE`  | Swedish            |
-| `de_DE`  | German             |
-| `pl_PL`  | Polish             |
-| `pt_BR`  | Portuguese, Brazil |
-| `ar_SA`  | Arabic             |
+| Resource | Writing language     |
+| -------- | -------------------- |
+| `en_US`  | English, US          |
+| `fr_FR`  | French               |
+| `hr_HR`  | Croatian             |
+| `es_ES`  | Spanish              |
+| `el_GR`  | Greek                |
+| `sv_SE`  | Swedish              |
+| `de_DE`  | German               |
+| `pl_PL`  | Polish               |
+| `pt_BR`  | Portuguese, Brazil   |
+| `pt_PT`  | Portuguese, Portugal |
+| `ar_SA`  | Arabic               |
 
 Bare supported language codes resolve to their shipped resource.
 English `en_GB`, `en_AU`, and `en_CA` use `en_US` for limited dictionary checking.
@@ -54,7 +55,7 @@ Variant fallback offers only corrections from the authored typo whitelist. Other
 It does not infer an error merely because the US dictionary lacks a word.
 Dialect conversion remains an explicit native rule choice. This authored list is not a complete dictionary of every English dialect.
 Native English-only rules still require their catalog language. A dictionary fallback does not claim equivalent native grammar coverage.
-Other missing regional resources, such as `pt_PT`, remain unavailable.
+Other missing regional resources, such as `fr_CA` or `de_CH`, remain unavailable.
 Irish English (`en_IE`) and New Zealand English (`en_NZ`) have no verified dialect support or dictionary fallback. Review does not offer either variant in the selector.
 
 Native grammar coverage comes from `reviewCatalog.ts`, not the dictionary list.

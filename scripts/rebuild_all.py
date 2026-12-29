@@ -103,6 +103,14 @@ LANGUAGES: tuple[LanguageConfig, ...] = (
         ),
     ),
     LanguageConfig(
+        short="pt",
+        variant="pt_PT",
+        aspell_urls=(
+            "https://download.opensuse.org/ports/i586/tumbleweed/repo/oss/i586/aspell-pt_PT-20190329-4.6.i586.rpm",
+            "https://rpmfind.net/linux/opensuse/ports/i586/tumbleweed/repo/oss/i586/aspell-pt_PT-20190329-4.6.i586.rpm",
+        ),
+    ),
+    LanguageConfig(
         short="sv",
         variant="sv_SE",
         aspell_urls=(
@@ -249,19 +257,23 @@ def prepare_language(
 
 def parse_languages(selected: Iterable[str]) -> list[LanguageConfig]:
     by_variant = {lang.variant.lower(): lang for lang in LANGUAGES}
-    by_short = {lang.short.lower(): lang for lang in LANGUAGES}
+    by_short: dict[str, list[LanguageConfig]] = {}
+    for lang in LANGUAGES:
+        by_short.setdefault(lang.short.lower(), []).append(lang)
     output: list[LanguageConfig] = []
     seen: set[str] = set()
 
     for raw in selected:
         key = raw.strip().lower()
-        lang = by_variant.get(key) or by_short.get(key)
-        if not lang:
+        exact = by_variant.get(key)
+        matches = [exact] if exact else by_short.get(key, [])
+        if not matches:
             allowed = ", ".join(lang.variant for lang in LANGUAGES)
             raise ValueError(f"Unknown language '{raw}'. Allowed: {allowed} (or short codes like 'en').")
-        if lang.variant not in seen:
-            output.append(lang)
-            seen.add(lang.variant)
+        for lang in matches:
+            if lang.variant not in seen:
+                output.append(lang)
+                seen.add(lang.variant)
 
     return output
 

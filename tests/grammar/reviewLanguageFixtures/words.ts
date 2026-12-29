@@ -19,6 +19,7 @@ export const TERMINOLOGY_ENTRIES = [
   term("pl_PL", "mejl", "e-mail"),
   term("es_ES", "email", "correo"),
   term("pt_BR", "deletar", "excluir"),
+  term("pt_PT", "deletar", "apagar"),
   term("sv_SE", "mejl", "e-post"),
   term("hr_HR", "mail", "e-pošta"),
   term("el_GR", "σάιτ", "ιστότοπος"),
@@ -119,6 +120,22 @@ export const terminology: RuleFixtures = {
       "Siga #deletar agora.",
       "Rode `deletar` no terminal.",
       "Vou excluir o arquivo.",
+      "Nada a mudar aqui.",
+    ],
+  },
+  pt_PT: {
+    pos: [
+      ["Vou deletar o ficheiro.", "Vou apagar o ficheiro."],
+      ["Não deletar nada.", "Não apagar nada."],
+      ["Deletar é fácil.", "Apagar é fácil."],
+      ["Pode deletar agora.", "Pode apagar agora."],
+      ["Quer deletar isso?", "Quer apagar isso?"],
+    ],
+    neg: [
+      "Ele deletou o ficheiro.",
+      "Siga #deletar agora.",
+      "Execute `deletar` no terminal.",
+      "Vou apagar o ficheiro.",
       "Nada a mudar aqui.",
     ],
   },
@@ -291,6 +308,22 @@ export const repeatedWords: RuleFixtures = {
       "Tchau tchau.",
     ],
   },
+  pt_PT: {
+    pos: [
+      ...pairs("em", ["Moro em em Lisboa."]),
+      ...pairs("com", ["Vem com com o grupo."]),
+      ...pairs("os", ["Vejo os os miúdos."]),
+      ...pairs("uma", ["É uma uma casa."]),
+      ...pairs("do", ["Sai do do autocarro."]),
+    ],
+    neg: [
+      "Ele para para pensar.",
+      "A palavra “em em” está errada.",
+      "Em, em casa.",
+      "Vemo-nos amanhã.",
+      "Adeus adeus.",
+    ],
+  },
   sv_SE: {
     pos: [
       ...pairs("att", ["Jag vill att att du kommer."]),
@@ -359,6 +392,7 @@ const brandNeg = (lang: string): string[] => {
     pl_PL: ["Używam", "Odwiedź", "Słowo"],
     es_ES: ["Uso", "Visita", "La palabra"],
     pt_BR: ["Eu uso", "Visite", "A palavra"],
+    pt_PT: ["Eu uso", "Visite", "A palavra"],
     sv_SE: ["Jag använder", "Besök", "Ordet"],
     hr_HR: ["Koristim", "Posjeti", "Riječ"],
     el_GR: ["Χρησιμοποιώ", "Επισκέψου", "Η λέξη"],
@@ -434,6 +468,16 @@ export const canonicalCasing: RuleFixtures = {
       ["Precisa de macos.", "Precisa de macOS."],
     ],
     neg: brandNeg("pt_BR"),
+  },
+  pt_PT: {
+    pos: [
+      ["Uso github todos os dias.", "Uso GitHub todos os dias."],
+      ["Corre em javascript.", "Corre em JavaScript."],
+      ["Escrevemos typescript.", "Escrevemos TypeScript."],
+      ["O meu iphone avariou.", "O meu iPhone avariou."],
+      ["Precisa de macos.", "Precisa de macOS."],
+    ],
+    neg: brandNeg("pt_PT"),
   },
   sv_SE: {
     pos: [
@@ -561,6 +605,22 @@ export const unclosedQuotation: RuleFixtures = {
     ],
   },
   pt_BR: {
+    pos: warn([
+      "Disse “olá e saiu.",
+      'Disse "olá e saiu.',
+      "Disse «olá e saiu.",
+      "Primeiro “um”, depois “dois.",
+      "Disse ‘olá e saiu.",
+    ]),
+    neg: [
+      "Disse “olá” e saiu.",
+      'Disse "olá" e saiu.',
+      "Disse «olá» e saiu.",
+      "Disse “ela disse ‘não’ ontem” e saiu.",
+      "Mede 5'10\" de altura.",
+    ],
+  },
+  pt_PT: {
     pos: warn([
       "Disse “olá e saiu.",
       'Disse "olá e saiu.',
@@ -737,6 +797,22 @@ export const longSentence: RuleFixtures = {
       "- um item de lista que continua e continua com muitíssimas palavras dentro dele.",
       "Um fragmento sem ponto final que continua e continua e continua e nunca termina aqui",
       "Sério? Sim, vou.",
+    ],
+  },
+  pt_PT: {
+    pos: warn([
+      "A equipa reviu cada pedido aberto no sistema antes da reunião de sexta-feira de manhã.",
+      "Testámos a nova versão em três telemóveis e dois tablets sem encontrar nenhuma falha grave.",
+      "Por favor envie o relatório final para toda a equipa antes de sair do escritório hoje à noite.",
+      "Depois do almoço caminhámos ao longo do rio e conversámos sobre os planos para o próximo verão.",
+      "A velha biblioteca do centro vai encerrar para obras de março até ao final do próximo ano.",
+    ]),
+    neg: [
+      "Frase curta aqui.",
+      "Um. Dois. Três curtas.",
+      "- um item de lista que continua e continua com muitíssimas palavras dentro dele.",
+      "Um fragmento sem ponto final que continua e continua e continua e nunca termina aqui",
+      "A sério? Sim, vou.",
     ],
   },
   sv_SE: {

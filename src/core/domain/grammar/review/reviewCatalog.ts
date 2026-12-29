@@ -1,4 +1,5 @@
 import { isObjectRecord } from "../../guards";
+import { baseLanguage } from "../../lang";
 import {
   GRAMMAR_RULE_CATALOG,
   exclusiveRivals,
@@ -113,8 +114,11 @@ export function runsInReviewLanguage(ruleId: CatalogRuleId, lang: string): boole
 /** For the settings tag: the one language the rule runs in, or null when it runs in several. */
 export function ruleOnlyLanguage(ruleId: CatalogRuleId): string | null {
   const metadata = REVIEW_RULE_METADATA[ruleId];
-  if (metadata.review === "supported" && metadata.languages)
-    return metadata.languages.length === 1 ? metadata.languages[0] : null;
+  if (metadata.review === "supported" && metadata.languages) {
+    if (metadata.languages.length === 1) return metadata.languages[0];
+    const bases = new Set(metadata.languages.map(baseLanguage));
+    return bases.size === 1 ? metadata.languages[0] : null;
+  }
   return CATALOG_SCOPE.get(ruleId) === "en_US" ? "en_US" : null;
 }
 

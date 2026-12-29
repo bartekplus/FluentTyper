@@ -19,7 +19,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from unittest import mock
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_hunspell_dictionary  # noqa: E402
 from build_hunspell_dictionary import _clean_ayaspell_dictionary, convert_dictionary_to_utf8  # noqa: E402
 
 # A reduced slice of the real AyaSpell build dict: roll-up header, section
@@ -176,6 +179,23 @@ class HunspellRoundTripTest(unittest.TestCase):
 
     def test_nonsense_still_rejected(self) -> None:
         self.assertEqual(self._misspelled(["zzzzqqqq"]), {"zzzzqqqq"})
+
+
+class LocaleDownloadOrderTest(unittest.TestCase):
+    def test_tries_bcp47_hyphen_before_short_fallback(self) -> None:
+        attempted: list[str] = []
+
+        def fake_try(code: str, _dest_name: str, _dest_dir: Path) -> bool:
+            attempted.append(code)
+            return code == "pt-PT"
+
+        with (
+            tempfile.TemporaryDirectory(prefix="hsp_bcp47_") as tmp,
+            mock.patch.object(build_hunspell_dictionary, "try_download_language", side_effect=fake_try),
+            mock.patch.object(sys, "argv", ["build_hunspell_dictionary.py", "-l", "pt_PT", "-d", tmp]),
+        ):
+            self.assertEqual(build_hunspell_dictionary.main(), 0)
+        self.assertEqual(attempted, ["pt_PT", "pt-PT"])
 
 
 if __name__ == "__main__":

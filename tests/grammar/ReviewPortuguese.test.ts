@@ -6,8 +6,15 @@ import {
   buildPortugueseVerbStems,
   PORTUGUESE_LEXICON_SOURCES,
 } from "../../scripts/generate-portuguese-lexicon";
-import { runsInReviewLanguage } from "../../src/core/domain/grammar/review/reviewCatalog";
-import { prepareReview } from "../../src/core/domain/grammar/review/reviewDiagnostics";
+import {
+  REVIEW_RULE_METADATA,
+  REVIEW_SUPPORTED_RULE_IDS,
+  runsInReviewLanguage,
+} from "../../src/core/domain/grammar/review/reviewCatalog";
+import {
+  detectReviewDiagnostics,
+  prepareReview,
+} from "../../src/core/domain/grammar/review/reviewDiagnostics";
 import { applyEdits } from "../../src/core/domain/grammar/review/textRanges";
 import type { CatalogRuleId } from "../../src/core/domain/grammar/ruleCatalog";
 import { scan } from "./reviewHarness";
@@ -21,8 +28,8 @@ function findings(ruleId: CatalogRuleId, text: string, lang = LANG, userDictiona
 }
 
 /** Every finding's first alternative applied at once. */
-function repaired(ruleId: CatalogRuleId, text: string): string {
-  const edits = findings(ruleId, text).flatMap((d) => d.alternatives[0]?.edits ?? []);
+function repaired(ruleId: CatalogRuleId, text: string, lang = LANG): string {
+  const edits = findings(ruleId, text, lang).flatMap((d) => d.alternatives[0]?.edits ?? []);
   return applyEdits(text, edits)!;
 }
 
@@ -1345,17 +1352,19 @@ test("a user-dictionary word on the determiner silences noun agreement", () => {
   expect(findings("portugueseAgreement", text, LANG, ["os", "o"])).toEqual([]);
 });
 
-test("the committed paronym and verb tables match pt_BR.dic/.aff (bun run generate:lexicons portuguese)", async () => {
-  const [dic, aff, paronyms, verbs, stems, trie, counts] = await Promise.all([
+test("the committed paronym and verb tables match pt_BR and pt_PT dictionaries (bun run generate:lexicons portuguese)", async () => {
+  const [dic, aff, ptPtDic, ptPtAff, paronyms, verbs, stems, trie, counts] = await Promise.all([
     readFile(PORTUGUESE_LEXICON_SOURCES.dic),
     readFile(PORTUGUESE_LEXICON_SOURCES.aff),
+    readFile(PORTUGUESE_LEXICON_SOURCES.ptPtDic),
+    readFile(PORTUGUESE_LEXICON_SOURCES.ptPtAff),
     readFile(PORTUGUESE_LEXICON_SOURCES.out, "utf8"),
     readFile(PORTUGUESE_LEXICON_SOURCES.verbsOut, "utf8"),
     readFile(PORTUGUESE_LEXICON_SOURCES.stemsOut, "utf8"),
     Bun.file(PORTUGUESE_LEXICON_SOURCES.trie).arrayBuffer(),
     Bun.file(PORTUGUESE_LEXICON_SOURCES.counts).arrayBuffer(),
   ]);
-  expect(buildPortugueseLexicon(dic, aff)).toBe(paronyms);
+  expect(buildPortugueseLexicon(dic, aff, ptPtDic, ptPtAff)).toBe(paronyms);
   expect(buildPortugueseVerbLexicon(dic, aff)).toBe(verbs);
   expect(buildPortugueseVerbStems(dic, aff, trie, counts)).toBe(stems);
 });
@@ -1553,5 +1562,138 @@ describe("Portuguese formal register (stylePhrasing, opt-in)", () => {
     "O bolo de ontem estava bom.",
   ])("leaves %p alone", (text) => {
     expect(findings("stylePhrasing", text)).toEqual([]);
+  });
+});
+
+describe("European Portuguese (pt_PT) Review support", () => {
+  const PT_PT = "pt_PT";
+
+  test("accent paronyms suggest European acute accents on pt_PT and Brazilian circumflex on pt_BR", () => {
+    const cases: Array<[string, string, string]> = [
+      ["Recebeu um premio ontem.", "Recebeu um prémio ontem.", "Recebeu um prêmio ontem."],
+      ["A polemica durou semanas.", "A polémica durou semanas.", "A polêmica durou semanas."],
+      ["A cerimonia começou cedo.", "A cerimónia começou cedo.", "A cerimônia começou cedo."],
+      ["Escreveu uma cronica longa.", "Escreveu uma crónica longa.", "Escreveu uma crônica longa."],
+      ["Andou um quilometro a pé.", "Andou um quilómetro a pé.", "Andou um quilômetro a pé."],
+    ];
+    for (const [input, expectedPt, expectedBr] of cases) {
+      expect(repaired("portugueseAccentParonyms", input, PT_PT)).toBe(expectedPt);
+      expect(repaired("portugueseAccentParonyms", input, LANG)).toBe(expectedBr);
+    }
+    // Verb twin recognition also recognizes European acute forms.
+    expect(repaired("portugueseAccentParonyms", "Ele crónica o evento todo.", PT_PT)).toBe(
+      "Ele cronica o evento todo.",
+    );
+  });
+
+  test("shared Portuguese rules run on pt_PT text", () => {
+    expect(repaired("portugueseConfusions", "Vou a praia amanhã.", PT_PT)).toBe(
+      "Vou à praia amanhã.",
+    );
+    expect(repaired("portugueseContractions", "Ele mora em a cidade.", PT_PT)).toBe(
+      "Ele mora na cidade.",
+    );
+    expect(repaired("portugueseAgreement", "Existe muitos casos assim.", PT_PT)).toBe(
+      "Existem muitos casos assim.",
+    );
+    expect(repaired("portugueseCliticPlacement", "Ele não disse-me nada.", PT_PT)).toBe(
+      "Ele não me disse nada.",
+    );
+    expect(repaired("portugueseCommas", "Bom dia Ana, tudo bem?", PT_PT)).toBe(
+      "Bom dia, Ana, tudo bem?",
+    );
+    expect(repaired("portugueseConfusions", "Fica acerca de 10 quilómetros.", PT_PT)).toBe(
+      "Fica a cerca de 10 quilómetros.",
+    );
+    expect(repaired("portugueseConfusions", "Estavam abordo do autocarro.", PT_PT)).toBe(
+      "Estavam a bordo do autocarro.",
+    );
+    expect(repaired("stylePhrasing", "Vamos fazer o registo dos dados.", PT_PT)).toBe(
+      "Vamos registar os dados.",
+    );
+    expect(repaired("stylePhrasing", "Vamos fazer o controlo dos custos.", PT_PT)).toBe(
+      "Vamos controlar os custos.",
+    );
+  });
+
+  test("pt_PT enforces enclisis at sentence start and after plain subject pronouns", () => {
+    const cases: Array<[string, string]> = [
+      ["Me disse que vinha hoje.", "Disse-me que vinha hoje."],
+      ["Te amo muito.", "Amo-te muito."],
+      ["Lhe entreguei o relatório.", "Entreguei-lhe o relatório."],
+      ["Nos ajudaram ontem.", "Ajudaram-nos ontem."],
+      ["Nos encontramos amanhã.", "Encontramo-nos amanhã."],
+      ["Eu te digo a verdade.", "Eu digo-te a verdade."],
+      ["Ele me ligou ontem.", "Ele ligou-me ontem."],
+      ["Ela se lembrou do prazo.", "Ela lembrou-se do prazo."],
+      ["Nós nos encontramos cedo.", "Nós encontramo-nos cedo."],
+    ];
+    for (const [input, expected] of cases) {
+      const result = findings("portugueseCliticPlacement", input, PT_PT);
+      expect(result).toHaveLength(1);
+      expect(result[0].messageKey).toBe("review_msg_pt_enclisis");
+      expect(repaired("portugueseCliticPlacement", input, PT_PT)).toBe(expected);
+      // Must remain silent in pt_BR, where sentence-initial and main-clause proclisis are normal.
+      expect(findings("portugueseCliticPlacement", input, LANG)).toEqual([]);
+    }
+  });
+
+  test("pt_PT enclisis stays silent in subordinate clauses, after attractors, and on non-pronoun 'Nos'/'Se'", () => {
+    for (const text of [
+      "Sei que ele me disse a verdade.",
+      "Não me disse nada ontem.",
+      "Quem me ligou ontem?",
+      "Também ele me ligou ontem.",
+      "Se quiseres, vamos amanhã.",
+      "Se for possível, envia o ficheiro.",
+      "Nos casos difíceis, pedimos ajuda.",
+      "Nos últimos anos houve mudanças.",
+      "Ele disse-me que vinha.",
+      "Eu digo-te a verdade.",
+      "Ela lembrou-se do prazo.",
+    ]) {
+      expect(findings("portugueseCliticPlacement", text, PT_PT)).toEqual([]);
+    }
+  });
+
+  test("pt_PT opt-in AO90 corrects pre-1990 silent consonants while keeping facto and sector", () => {
+    expect(repaired("portugueseAO90", "Foi uma acção óptima para o projecto.", PT_PT)).toBe(
+      "Foi uma ação ótima para o projeto.",
+    );
+    expect(repaired("portugueseAO90", "A recepção e a direcção aprovaram o plano.", PT_PT)).toBe(
+      "A receção e a direção aprovaram o plano.",
+    );
+    // Preserved in European Portuguese under AO90:
+    expect(
+      findings("portugueseAO90", "É um facto importante neste sector de contacto.", PT_PT),
+    ).toEqual([]);
+    // Pre-1990 silent-consonant frame is gated on pt_PT only.
+    expect(findings("portugueseAO90", "A recepção abriu cedo.", LANG)).toEqual([]);
+  });
+
+  test("clean European Portuguese prose produces zero default-on findings", () => {
+    const clean =
+      "Ontem apanhámos o autocarro para Lisboa e chegámos a tempo da cerimónia. " +
+      "É um facto económico que o novo prémio ajuda os jovens do país. " +
+      "Ele disse-me pelo telemóvel que já tinha feito o registo.";
+    const defaultRules = REVIEW_SUPPORTED_RULE_IDS.filter(
+      (id) =>
+        REVIEW_RULE_METADATA[id].review === "supported" && REVIEW_RULE_METADATA[id].defaultEnabled,
+    );
+    const result = detectReviewDiagnostics(
+      {
+        id: "pt-pt-clean",
+        text: clean,
+        scope: { start: 0, end: clean.length },
+        protectedRanges: [],
+      },
+      {
+        lang: PT_PT,
+        enabledRules: defaultRules,
+        userDictionary: [],
+        insertSpaceAfterAutocomplete: true,
+      },
+    );
+    expect(result.diagnostics).toEqual([]);
   });
 });

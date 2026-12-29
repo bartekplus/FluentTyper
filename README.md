@@ -75,7 +75,7 @@ You choose where FluentTyper runs. [Read about privacy](SECURITY.md#your-text-an
 Press **Tab** to accept a suggestion or **Esc** to dismiss it.
 To check a draft, select **Review text** in the extension popup or press **Alt+Shift+R**.
 
-English · Spanish · French · Croatian · Greek · Swedish · Polish · German · Brazilian Portuguese · Arabic
+English · Spanish · French · Croatian · Greek · Swedish · Polish · German · Brazilian Portuguese · European Portuguese · Arabic
 
 [Choose your language and see available checks](docs/review-language-matrix.md).
 

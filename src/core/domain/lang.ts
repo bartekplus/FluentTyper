@@ -43,6 +43,7 @@ export const SUPPORTED_LANGUAGES: Record<string, string> = {
   de_DE: "German",
   pl_PL: "Polish",
   pt_BR: "Brazilian Portuguese",
+  pt_PT: "European Portuguese",
   ar_SA: "Arabic",
   [TEXT_EXPANDER_LANG]: "Text Expander",
 };
@@ -119,16 +120,65 @@ export interface ReviewLanguageChoice {
   failure?: "detection-failed";
 }
 
-function normalizeReviewLanguage(language: string): string {
+export function normalizeLanguageTag(language: string): string {
   return language
+    .trim()
     .replace(/-/g, "_")
     .replace(/^[a-z]{2,3}(?=_|$)/i, (base) => base.toLowerCase())
     .replace(/_([a-z]{2})$/i, (_, region: string) => `_${region.toUpperCase()}`);
 }
 
+/**
+ * Resolves a two-letter language code (e.g. "pt") to a shipped locale,
+ * respecting enabled languages and an optional preferred variant when
+ * multiple variants share the same base language (pt_BR, pt_PT).
+ */
+export function resolveShortLanguageCode(
+  base: string,
+  enabled?: readonly string[],
+  preferred?: string | null,
+): string | null {
+  const lowerBase = base.toLowerCase();
+  const defaultLocale = Object.hasOwn(SUPPORTED_LANGUAGES_SHORT_CODE, lowerBase)
+    ? SUPPORTED_LANGUAGES_SHORT_CODE[lowerBase]
+    : null;
+  if (!enabled) {
+    if (preferred) {
+      const normalizedPreferred = normalizeLanguageTag(preferred);
+      if (
+        normalizedPreferred !== TEXT_EXPANDER_LANG &&
+        SUPPORTED_PREDICTION_LANGUAGE_KEYS.includes(normalizedPreferred) &&
+        baseLanguage(normalizedPreferred) === lowerBase
+      ) {
+        return normalizedPreferred;
+      }
+    }
+    return defaultLocale;
+  }
+  const matching = enabled.filter(
+    (lang) => lang !== TEXT_EXPANDER_LANG && baseLanguage(lang) === lowerBase,
+  );
+  if (matching.length === 0) {
+    return null;
+  }
+  if (matching.length === 1) {
+    return matching[0];
+  }
+  if (preferred) {
+    const normalizedPreferred = normalizeLanguageTag(preferred);
+    if (matching.includes(normalizedPreferred)) {
+      return normalizedPreferred;
+    }
+  }
+  if (defaultLocale && matching.includes(defaultLocale)) {
+    return defaultLocale;
+  }
+  return matching[0];
+}
+
 /** Only shipped dictionaries are eligible. Regional fallbacks require an explicit compatibility policy. */
 export function reviewDictionaryLanguage(language: string): string | null {
-  const normalized = normalizeReviewLanguage(language);
+  const normalized = normalizeLanguageTag(language);
   if (normalized !== TEXT_EXPANDER_LANG && SUPPORTED_PREDICTION_LANGUAGE_KEYS.includes(normalized))
     return normalized;
   const base = normalized.toLowerCase();
@@ -148,7 +198,7 @@ export function resolveReviewLanguage(
   sampleText?: string,
 ): ReviewLanguageChoice {
   if (requested !== "auto_detect") {
-    const language = normalizeReviewLanguage(requested);
+    const language = normalizeLanguageTag(requested);
     return { language, source: "explicit", resource: reviewDictionaryLanguage(language) };
   }
   if (detected && sampleText !== undefined && !languageMatchesScript(detected, sampleText))
@@ -158,10 +208,22 @@ export function resolveReviewLanguage(
     hasQualifiedLanguageEvidence(sampleText) ||
     /[\p{Script=Greek}\p{Script=Arabic}]/u.test(sampleText);
   if (detected && detected !== "und" && (qualified || !reviewDictionaryLanguage(detected))) {
-    const language = normalizeReviewLanguage(detected);
+    const language = normalizeLanguageTag(detected);
+    if (language.length === 2) {
+      const resolved = resolveShortLanguageCode(language, enabled, fallback);
+      if (resolved) {
+        return { language: resolved, source: "detected", resource: resolved };
+      }
+      const defaultResource = reviewDictionaryLanguage(language);
+      return {
+        language: defaultResource ?? language,
+        source: "detected",
+        resource: null,
+      };
+    }
     const resource = reviewDictionaryLanguage(language);
     return {
-      language: language.length === 2 && resource ? resource : language,
+      language,
       source: "detected",
       resource: resource && enabled.includes(resource) ? resource : null,
     };

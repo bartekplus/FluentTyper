@@ -318,7 +318,11 @@ def main() -> int:
 
     if build_presage:
         presage_env = base_env.copy()
-        presage_env["CXXFLAGS"] = "-O2 -std=c++17 -fPIC -fwasm-exceptions"
+        # Emscripten 7.x libc++ no longer transitively includes <iterator>, <queue>, or <cmath>
+        # in presage's predictorRegistry.cpp and dictionaryPredictor.cpp.
+        presage_env["CXXFLAGS"] = (
+            "-O2 -std=c++17 -fPIC -fwasm-exceptions -include iterator -include queue -include cmath"
+        )
         # presage.cpp guards its embind bindings with the legacy EMSCRIPTEN
         # macro, which Emscripten 6.0 no longer predefines (only __EMSCRIPTEN__).
         presage_env["CPPFLAGS"] = (
