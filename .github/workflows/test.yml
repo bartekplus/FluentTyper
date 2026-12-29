@@ -26,9 +26,9 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - name: Oxlint
+      - name: Lint (bun lint)
         run: bun run lint
-      - name: Prettier
+      - name: Format (bun fmt)
         run: bun run format:check
       # Bun's type checker; each error shows as an annotation on the pull request diff.
       - name: TypeScript (bun check)

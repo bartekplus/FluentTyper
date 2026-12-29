@@ -260,8 +260,9 @@ describeE2E(`Local AI Review E2E [${BROWSER_TYPE}]`, () => {
       page = await openReviewPage();
       await startReview(page);
       await waitUntil("setup offer", async () => (await readReviewAi(page!)).setup);
-      const optionsTarget = browser.waitForTarget((target) =>
-        target.url().endsWith("options/options.html#local-ai"),
+      const optionsTarget = browser.waitForTarget(
+        (target) =>
+          target.type() === "page" && target.url().endsWith("options/options.html#local-ai"),
       );
       await clickReviewControl(page, "[data-action=ai-setup]");
       const setupTarget = await optionsTarget;

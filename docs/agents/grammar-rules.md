@@ -50,7 +50,7 @@ The file order is `common`, `en`, `es`, `fr`, `hr`, `el`, `sv`, `pl`, `de`, `pt_
 | Compile the rule files                   | `bun run compile:grammar`         |
 | Compile again even when no input changed | `bun run compile:grammar --force` |
 
-The modules that the compiler writes from the rule files are not in git (`.gitignore`). `bun install` writes them (postinstall), and `bun run check`, `lint`, `typecheck`, `test` and `build` compile first. A `bun test` run compiles first too (`tests/bun-test-preload.ts`). The compile writes only when its inputs changed or an output is missing (`review/rules/.inputs` holds the hash of the inputs and the list of outputs). The generated modules are not formatted. oxlint skips the files that `.gitignore` names, so the `lint` script names the generated modules on the command line. The lexicon data modules (`*Lexicon.generated.ts` and the others that `bun run generate:lexicons` writes) stay in git.
+The modules that the compiler writes from the rule files are not in git (`.gitignore`). `bun install` writes them (postinstall), and `bun run check`, `lint`, `typecheck`, `test` and `build` compile first. A `bun test` run compiles first too (`tests/bun-test-preload.ts`). The compile writes only when its inputs changed or an output is missing (`review/rules/.inputs` holds the hash of the inputs and the list of outputs). The generated modules are not formatted. `bun lint` skips the files that `.gitignore` names, so the `lint` script names the generated modules on the command line. The lexicon data modules (`*Lexicon.generated.ts` and the others that `bun run generate:lexicons` writes) stay in git.
 
 ## Checks
 
@@ -239,7 +239,7 @@ defs:
     return: 'ctx.text.slice(Math.max(0, m.index - 120), m.index).split(/[.!?;,:\n]/).at(-1) ?? ""'
 ```
 
-A set is a list, or one string of words that the compiler splits on whitespace. Prettier writes a long list one word per line, so give a long set as a folded string (`>-`). Use a list when a word holds a space.
+A set is a list, or one string of words that the compiler splits on whitespace. `bun fmt` writes a long list one word per line, so give a long set as a folded string (`>-`). Use a list when a word holds a space.
 
 A function def can also have `let`, `when`, `else` (what it gives when a `when` fails; default `null`) and `type` (its result type; a recursive def needs it).
 

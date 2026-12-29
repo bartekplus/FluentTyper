@@ -44,10 +44,15 @@ import "../src/adapters/chrome/content-script/suggestions/HostEditorMainWorldBri
 // Unit files can share one process, so everything added here is removed afterwards.
 const cleanups: (() => void)[] = [];
 const globals = globalThis as Record<string, unknown>;
-for (const name of ["customElements", "requestAnimationFrame", "cancelAnimationFrame"]) {
+for (const name of [
+  "customElements",
+  "DocumentFragment",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+]) {
   if (name in globalThis) continue;
   const value = (window as unknown as Record<string, unknown>)[name];
-  globals[name] = typeof value === "function" ? value.bind(window) : value;
+  globals[name] = typeof value === "function" && /^[a-z]/.test(name) ? value.bind(window) : value;
   cleanups.push(() => delete globals[name]);
 }
 function polyfill(prototype: Record<string, unknown>, name: string, value: unknown) {

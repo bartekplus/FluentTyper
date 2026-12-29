@@ -2,8 +2,8 @@
 
 [FluentTyper](../../README.md) / [Contributing](../../CONTRIBUTING.md) / Commands
 
-Run commands from the repository root with **Bun 1.4.5**. `bun.lock` defines reproducible dependencies.
-The project uses TypeScript 7, Oxlint, and Prettier.
+Run commands from the repository root with **Bun 1.5.0**. `bun.lock` defines reproducible dependencies.
+The project uses Bun's built-in TypeScript 7 checker (`bun check`), linter (`bun lint`), and formatter (`bun fmt`).
 
 ## Common Commands
 
@@ -32,7 +32,7 @@ The output is `build/`. To try it, follow [step 6 of the setup](../../CONTRIBUTI
 
 `bun run typecheck` uses Bun's built-in type checker, which reports the same errors as `tsc` from TypeScript 7.
 It checks `src/` with `tsconfig.json` and the tests with `tests/tsconfig.json`.
-Because `package.json` has a `check` script, `bun check` runs that script (lint, format, and types), not the type checker alone. The type checker is `bun --check`.
+Because `package.json` has a `check` script, `bun check` runs that script (lint, format, and types), not the type checker alone. Run `bun check --no-script` to invoke the type checker directly.
 The `typescript` dev dependency is only for editors. Keep it at the version Bun's checker matches: `bun -p process.versions.typescript`.
 
 `FT_LOG_LEVEL=debug bun run build` sets the default log level (`debug`, `info`, `warn` or `error`). Development builds default to `debug` and production builds to `warn`.
