@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import {
   resolveReviewLanguage,
   reviewDictionaryLanguage,
-  SUPPORTED_LANGUAGES_SHORT_CODE,
+  SUPPORTED_PREDICTION_LANGUAGE_KEYS,
+  TEXT_EXPANDER_LANG,
 } from "../src/core/domain/lang";
 import { reviewLanguageRegions } from "../src/core/application/review/ReviewLanguageRegions";
 import { withDeadline } from "../src/core/application/transport-utils";
@@ -11,7 +12,7 @@ import { detectReviewDiagnostics } from "../src/core/domain/grammar/review/revie
 import { spellingCandidates } from "../src/core/domain/grammar/review/reviewSpelling";
 import { prepareReview } from "../src/core/domain/grammar/review/reviewDiagnostics";
 
-const enabled = Object.values(SUPPORTED_LANGUAGES_SHORT_CODE);
+const enabled = SUPPORTED_PREDICTION_LANGUAGE_KEYS.filter((lang) => lang !== TEXT_EXPANDER_LANG);
 
 describe("Review language coverage", () => {
   test.each(["en_NZ", "en_IE"])("unverified variant %s has no dictionary fallback", (language) => {
@@ -29,7 +30,7 @@ describe("Review language coverage", () => {
   });
 
   test("every advertised dictionary has packaged sources; Japanese has no substitute", () => {
-    expect(enabled).toHaveLength(10);
+    expect(enabled).toHaveLength(11);
     for (const lang of enabled) {
       expect(reviewDictionaryLanguage(lang)).toBe(lang);
       for (const ext of ["aff", "dic"])
@@ -53,8 +54,32 @@ describe("Review language coverage", () => {
       resource: "en_US",
       source: "explicit",
     });
-    expect(resolveReviewLanguage("pt-PT").resource).toBeNull();
+    expect(resolveReviewLanguage("pt-PT")).toEqual({
+      language: "pt_PT",
+      resource: "pt_PT",
+      source: "explicit",
+    });
+    expect(resolveReviewLanguage("fr-CA").resource).toBeNull();
     expect(resolveReviewLanguage("En-gb").resource).toBe("en_US");
+    expect(resolveReviewLanguage("auto_detect", "pt", ["en_US", "pt_PT"], "en_US")).toEqual({
+      language: "pt_PT",
+      resource: "pt_PT",
+      source: "detected",
+    });
+    expect(
+      resolveReviewLanguage("auto_detect", "pt", ["en_US", "pt_BR", "pt_PT"], "pt_PT"),
+    ).toEqual({
+      language: "pt_PT",
+      resource: "pt_PT",
+      source: "detected",
+    });
+    expect(
+      resolveReviewLanguage("auto_detect", "pt", ["en_US", "pt_BR", "pt_PT"], "en_US"),
+    ).toEqual({
+      language: "pt_BR",
+      resource: "pt_BR",
+      source: "detected",
+    });
     expect(
       resolveReviewLanguage("auto_detect", "ja", enabled, "en_US", "This paragraph is ready."),
     ).toMatchObject({ source: "fallback", language: "en_US" });

@@ -2641,6 +2641,32 @@
       ]
     },
     {
+      "id": "portuguese_pt_prediction_engine",
+      "description": "pt_PT engine loads its packaged data and predicts European Portuguese completions; the per-language e2e fails when no European Portuguese suggestion appears.",
+      "coverage": [
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Prediction works for all supported languages in %s"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/PresageHandler.live.portuguesePt.test.ts",
+          "test": "pt_PT engine creates and returns European Portuguese predictions"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/PresageHandler.live.portuguesePt.test.ts",
+          "test": "pt_PT spelling predictor corrects typos to European Portuguese forms"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/libpresageDataLoaders.test.ts",
+          "test": "a European Portuguese (pt_PT) loader is present and matches pt_PT.data"
+        }
+      ]
+    },
+    {
       "id": "rtl_inline_ghost_placement",
       "description": "In an RTL editor an Arabic inline ghost anchors its right edge at the caret, stays inside the editor, and accepts on TAB.",
       "coverage": [

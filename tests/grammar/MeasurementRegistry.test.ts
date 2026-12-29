@@ -39,8 +39,14 @@ describe("measurement registry", () => {
       decimalMarks: ["."],
     });
     expect(resolveMeasurementLocale("pl_PL")?.decimalMarks).toEqual([","]);
+    expect(resolveMeasurementLocale("pt-PT")).toEqual({
+      locale: "pt_PT",
+      separator: "\u00a0",
+      decimalMarks: [","],
+      groupMarks: ["\u202f", "\u00a0", " ", "."],
+    });
     expect(resolveMeasurementLocale("en") ?? resolveMeasurementLocale("en_GB")).toBeUndefined();
-    expect(resolveMeasurementLocale("pt-PT")).toBeUndefined();
+    expect(resolveMeasurementLocale("fr-CA")).toBeUndefined();
   });
 
   test("keeps every generated exact unit and locale reachable", () => {

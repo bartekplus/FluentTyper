@@ -18,6 +18,7 @@ const DRAFTS: Record<string, string> = {
   fr_FR: corpus("french-clean.txt"),
   es_ES: corpus("spanish-clean.txt"),
   pt_BR: corpus("portuguese-clean.txt"),
+  pt_PT: corpus("portuguese-clean.txt"),
   pl_PL: corpus("polish-clean.txt"),
   ar_SA: corpus("arabic-clean.txt"),
   el_GR: repeat("Η ομάδα έστειλε την αναφορά χθες. Θα τη διαβάσουμε αύριο το πρωί.\n\n"),

@@ -99,6 +99,22 @@ export const sentenceStart: RuleFixtures = {
       "Ela gritou “Pare!” e saiu.",
     ],
   },
+  pt_PT: {
+    pos: [
+      ["Chove. ficamos em casa.", "Chove. Ficamos em casa."],
+      ["A sério? sim.", "A sério? Sim."],
+      ["Ótimo! vamos.", "Ótimo! Vamos."],
+      ["bom dia.", "Bom dia."],
+      ["O Sr. Silva chegou. depois saiu.", "O Sr. Silva chegou. Depois saiu."],
+    ],
+    neg: [
+      "Ele mora na Av. liberdade.",
+      "Veja pág. dez.",
+      "Custa aprox. dez euros.",
+      "O ficheiro app.js funciona.",
+      "Ela gritou “Pare!” e saiu.",
+    ],
+  },
   sv_SE: {
     pos: [
       ["Det regnar. vi stannar.", "Det regnar. Vi stannar."],
@@ -261,6 +277,22 @@ export const lineStart: RuleFixtures = {
       "Primeiro,\nsegundo.",
       "Veja pág.\ndez.",
       "Custa aprox.\ndez reais.",
+    ],
+  },
+  pt_PT: {
+    pos: [
+      ["Fim.\ncontinua aqui.", "Fim.\nContinua aqui."],
+      ["Porquê?\nporque sim.", "Porquê?\nPorque sim."],
+      ["Pare!\nespere.", "Pare!\nEspere."],
+      ["Título\n\nprimeiro ponto.", "Título\n\nPrimeiro ponto."],
+      ["Feito.\ndepois testamos.", "Feito.\nDepois testamos."],
+    ],
+    neg: [
+      "Esta linha continua\nna outra.",
+      "A lista:\nmaçãs e peras.",
+      "Primeiro,\nsegundo.",
+      "Veja pág.\ndez.",
+      "Custa aprox.\ndez euros.",
     ],
   },
   sv_SE: {

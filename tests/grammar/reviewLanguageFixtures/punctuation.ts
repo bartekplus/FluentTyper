@@ -104,6 +104,23 @@ export const commaPeriodSpacing: RuleFixtures = {
       "Ela disse: “Pare!” e saiu.",
     ],
   },
+  pt_PT: {
+    pos: [
+      ["Olá , mundo.", "Olá, mundo."],
+      ["Está feito .", "Está feito."],
+      ["A sério ? Sim.", "A sério? Sim."],
+      ["Maçãs,peras e ameixas.", "Maçãs, peras e ameixas."],
+      ["Pare ! Agora.", "Pare! Agora."],
+      ["Chá，leite e pão.", "Chá, leite e pão."],
+    ],
+    neg: [
+      "Custa 3,50 euros.",
+      "Eram 1 000 pessoas.",
+      "Use a notação a,b.",
+      "Veja pág. dez.",
+      "Ela disse: “Pare!” e saiu.",
+    ],
+  },
   sv_SE: {
     pos: [
       ["Hej , världen.", "Hej, världen."],
@@ -268,6 +285,22 @@ export const repeatedSpaces: RuleFixtures = {
       "| a  | b |",
       "  Linha recuada.",
       "Custa R$ 10.",
+      "Apenas espaços simples.",
+    ],
+  },
+  pt_PT: {
+    pos: [
+      ["Olá  mundo.", "Olá mundo."],
+      ["Está   feito.", "Está feito."],
+      ["Um.  Dois.", "Um. Dois."],
+      ["Sim,  claro.", "Sim, claro."],
+      ["Ele  vai.", "Ele vai."],
+    ],
+    neg: [
+      "Nome   Idade   Cidade",
+      "| a  | b |",
+      "  Linha recuada.",
+      "Custa 10 €.",
       "Apenas espaços simples.",
     ],
   },
@@ -441,6 +474,23 @@ export const duplicatePunctuation: RuleFixtures = {
       "Veja pág. dez.",
     ],
   },
+  pt_PT: {
+    pos: [
+      ["Sim,, claro.", "Sim, claro."],
+      ["Um;; dois.", "Um; dois."],
+      ["Vermelho, , azul.", "Vermelho, azul."],
+      ["Está feito..", "Está feito."],
+      ["Bom,,, vamos.", "Bom, vamos."],
+      ["Espera..... o quê?", "Espera... o quê?"],
+    ],
+    neg: [
+      "Espera... o quê?",
+      "Abra ../config agora.",
+      "A sério?! Sim.",
+      "Custa 3,50 euros.",
+      "Veja pág. dez.",
+    ],
+  },
   sv_SE: {
     pos: [
       ["Ja,, visst.", "Ja, visst."],
@@ -594,6 +644,22 @@ export const quoteSpacing: RuleFixtures = {
     ],
   },
   pt_BR: {
+    pos: [
+      ['Ele disse "chega"e saiu.', 'Ele disse "chega" e saiu.'],
+      ['Ele disse"chega" e saiu.', 'Ele disse "chega" e saiu.'],
+      ["Ele disse “chega”e saiu.", "Ele disse “chega” e saiu."],
+      ["Ele disse“chega” e saiu.", "Ele disse “chega” e saiu."],
+      ['Um "grande"problema.', 'Um "grande" problema.'],
+    ],
+    neg: [
+      'Ele disse "chega" e saiu.',
+      'Mede 5"x7".',
+      "Ele disse «chega» e saiu.",
+      "Copo d’água.",
+      "Ele disse “chega” e saiu.",
+    ],
+  },
+  pt_PT: {
     pos: [
       ['Ele disse "chega"e saiu.', 'Ele disse "chega" e saiu.'],
       ['Ele disse"chega" e saiu.', 'Ele disse "chega" e saiu.'],

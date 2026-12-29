@@ -5541,6 +5541,7 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
     de_DE: { input: "schmetterl", expected: "schmetterling" },
     pl_PL: { input: "chrabą", expected: "chrabąszcz" },
     pt_BR: { input: "caipir", expected: "caipira" },
+    pt_PT: { input: "autocar", expected: "autocarro" },
     ar_SA: { input: "الي", expected: "اليوم" },
     textExpander: { input: "asap", expected: "as soon as possible" },
   };

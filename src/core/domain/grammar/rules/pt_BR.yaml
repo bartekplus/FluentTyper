@@ -1,4 +1,4 @@
-# pt_BR grammar rules. See docs/agents/grammar-rules.md for the format.
+# Portuguese (pt_BR and pt_PT) grammar rules. See docs/agents/grammar-rules.md for the format.
 lang: pt_BR
 
 # Regex fragments of the frame rules: {{NAME}}.
@@ -29,9 +29,9 @@ fragments:
   CLITIC: "(?:me|te|lhe|lhes)"
   OCCURRENCE: "(?:problemas?|erros?|necessidade|mudanças?|complicaç(?:ão|ões)|aumento|alteraç(?:ão|ões)|falhas?|acidentes?|tempo|motivos?|casos?|vítimas|mortos|feridos|reclamaç(?:ão|ões)|atrasos?|dificuldades?|confusão|chance)"
   OCCURRENCE_MODIFIER: "(?:algum|alguma|alguns|algumas|nenhum|nenhuma|muitos|muitas|vários|várias|um|uma|novos|novas|outros|outras|sérios|sérias|graves|pequenos|pequenas|grandes|poucos|poucas|tantos|tantas|\\d+|dois|duas|três|trinta)"
-  DESTINATIONS: "escola|praia|festa|igreja|missa|feira|academia|farmácia|padaria|faculdade|universidade|reunião|aula|piscina|fazenda|praça|loja|biblioteca|delegacia|prefeitura|cidade|capital|cozinha|sala|janela|rodoviária|lavanderia|oficina|creche|cerimônia|consulta|sessão|exposição"
+  DESTINATIONS: "escola|praia|festa|igreja|missa|feira|academia|farmácia|padaria|faculdade|universidade|reunião|aula|piscina|fazenda|praça|loja|biblioteca|delegacia|esquadra|prefeitura|câmara|cidade|capital|cozinha|sala|janela|rodoviária|lavanderia|oficina|creche|cerimônia|cerimónia|consulta|sessão|exposição"
   MALE_DESTINATIONS: "cinema|teatro|shopping|mercado|supermercado|médico|dentista|banco|hospital|parque|clube|estádio|restaurante|escritório|museu|zoológico|show|jogo|aeroporto|centro|correio|cartório"
-  EVENT: "eventos?|reuni(?:ão|ões)|encontros?|cerimônias?|festas?|conferências?|congressos?|jogos?|partidas?|shows?|concertos?|casamentos?|julgamentos?|eleiç(?:ão|ões)|votaç(?:ão|ões)|debates?|exposiç(?:ão|ões)|feiras?|competiç(?:ão|ões)|torneios?|batalhas?|ataques?|acidentes?"
+  EVENT: "eventos?|reuni(?:ão|ões)|encontros?|cerimônias?|cerimónias?|festas?|conferências?|congressos?|jogos?|partidas?|shows?|concertos?|casamentos?|julgamentos?|eleiç(?:ão|ões)|votaç(?:ão|ões)|debates?|exposiç(?:ão|ões)|feiras?|competiç(?:ão|ões)|torneios?|batalhas?|ataques?|acidentes?"
   PLACE_NEXT: "em|no|na|nos|nas|entre|durante|amanhã|hoje|ontem|às|neste|nesta|nesse|nessa|naquele|naquela"
   GIVE_ADVICE: "pedir|peço|pede|pedem|pediu|pedi|pediram|dar|dou|dá|dão|deu|dei|deram|seguir|sigo|segue|seguem|seguiu|segui|ouvir|ouço|ouve|ouviu|ouvi|aceitar|aceito|aceita|aceitou|aceitei"
   ASSIST: "assistir|assisto|assiste|assistimos|assistem|assisti|assistiu|assistiram|assistia|assistiam"
@@ -168,7 +168,7 @@ rules:
         type: RawFinding | null
         let:
           typed: m.groups!.target
-          alternatives: 'ptAccentedTwins(typed) ?? (NCA_NOUN.test(typed) ? [typed.replace(/cia(s?)$/, "ça$1")] : undefined)'
+          alternatives: 'ptAccentedTwins(typed, ctx.lang) ?? (NCA_NOUN.test(typed) ? [typed.replace(/cia(s?)$/, "ça$1")] : undefined)'
           span: m.indices!.groups!.target
         when:
           - alternatives !== undefined && !ctx.dictionary.has(typed)
@@ -205,7 +205,7 @@ rules:
           before: "ctx.text.slice(Math.max(0, m.index - 12), m.index)"
           lower: "noun.toLowerCase()"
           info: "TIME_NOUNS.has(lower) ? null : ptNoun(lower)"
-          twins: "ptAccentedTwins(target)"
+          twins: "ptAccentedTwins(target, ctx.lang)"
           span: "m.indices!.groups!.target"
           fits: "twins.filter((twin) => /o$/.test(twin) ? info.feminine === false && !info.plural : /as$/.test(twin) ? info.feminine !== false && info.plural : info.plural)"
         when:
@@ -553,7 +553,7 @@ rules:
       # "a cerca de" (ahead), before a distance "a cerca de", before a count "cerca de".
       - regex: "(?<target>acerca){{S}}(?=de{{S}}(?:\\d+|uns|umas|dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|sessenta|cem|duzentos|duzentas|trezentos|quinhentos|mil|meia|mei[oa]{{S}}hora){{S}}(?:anos|meses|dias|horas|minutos|semanas|segundos|décadas|séculos|ano|mês|dia|hora|minuto|semana){{E}})"
         fix: ["há cerca", "a cerca"]
-      - regex: "(?<target>acerca){{S}}(?=de{{S}}(?:\\d+|uns|umas|dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|sessenta|cem|duzentos|duzentas|trezentos|quinhentos|mil|meia|mei[oa]{{S}}hora){{S}}(?:km|quilômetros?|metros?|milhas?|léguas?|quadras?){{E}})"
+      - regex: "(?<target>acerca){{S}}(?=de{{S}}(?:\\d+|uns|umas|dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|sessenta|cem|duzentos|duzentas|trezentos|quinhentos|mil|meia|mei[oa]{{S}}hora){{S}}(?:km|quilômetros?|quilómetros?|metros?|milhas?|léguas?|quadras?){{E}})"
         fix: ["a cerca"]
       - regex: "(?<target>acerca){{S}}(?=de{{S}}(?:\\d+|uns|umas|dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|sessenta|cem|duzentos|duzentas|trezentos|quinhentos|mil|meia|mei[oa]{{S}}hora){{S}}(?:pessoas|alunos|reais|dólares|euros|quilos|kg|toneladas|litros|casos|mortos|vítimas|participantes|habitantes|exemplares){{E}})"
         fix: ["cerca"]
@@ -835,7 +835,7 @@ rules:
       - regex: "(?:te|lhe|lhes|vos){{S}}(?<target>peco){{E}}"
         fix: ["peço"]
       # "vai a bordo" written as the verb "abordo": on board a ship or a plane.
-      - regex: "(?<target>abordo){{S}}(?=(?:d[oa]s?){{S}}(?:\\p{L}+{{S}})?(?:navios?|aviões|avião|fragatas?|barcos?|naves?|aeronaves?|embarcaç(?:ão|ões)|trens?|cruzeiros?|iates?|submarinos?|helicópteros?|ônibus|veleiros?|lanchas?|caravelas?){{E}})"
+      - regex: "(?<target>abordo){{S}}(?=(?:d[oa]s?){{S}}(?:\\p{L}+{{S}})?(?:navios?|aviões|avião|fragatas?|barcos?|naves?|aeronaves?|embarcaç(?:ão|ões)|trens?|comboios?|cruzeiros?|iates?|submarinos?|helicópteros?|ônibus|autocarros?|veleiros?|lanchas?|caravelas?){{E}})"
         fix: ["a bordo"]
       # "Se caso eles vierem" -> "Caso": "se" and "caso" both open the condition.
       - regex: "(?<target>se{{S}}caso){{S}}(?=(?:ele|ela|eles|elas|você|vocês|nós|não|haja|seja|sejam|tenha|tenham|queira|queiram|precise|precisem|ocorra|aconteça){{E}})"
@@ -1042,7 +1042,7 @@ rules:
       # Words ending like an infinitive that are nouns or adjectives after an article.
       NOUN_R: >-
         ser seres mulher mulheres poder poderes lugar lugares ar lar lares qualquer olhar olhares
-        mar mares líder líderes câncer celular celulares prazer prazeres caráter dever deveres saber
+        mar mares líder líderes câncer celular celulares telemóvel telemóveis prazer prazeres caráter dever deveres saber
         saberes titular titulares jantar jantares par pares bar bares militar militares familiar
         familiares açúcar parlamentar parlamentares altar altares dólar dólares colher colheres
         talher talheres pilar pilares radar luar patamar polegar escolar escolares similar similares
@@ -1250,7 +1250,7 @@ rules:
     message: review_msg_range_dash
     defs:
       # "tel. 12-34", "art. 3-5", "CEP 12-14": the label of a code or a law before the pair.
-      RANGE_CODE: '/(?:^|[^\p{L}])(?:tel|telefone|celular|fax|whatsapp|cep|nº|n\.º|no|número|ref|referência|processo|protocolo|art|artigo|lei|decreto|inciso|parágrafo|cpf|cnpj|rg|conta|agência|pedido|nota|versão|voo|linha|modelo|matrícula|isbn)\.?[ \t\u00a0]*:?[ \t\u00a0]*$|§[ \t\u00a0]*$/iu'
+      RANGE_CODE: '/(?:^|[^\p{L}])(?:tel|telefone|celular|telemóvel|fax|whatsapp|cep|nif|nib|iban|nº|n\.º|no|número|ref|referência|processo|protocolo|art|artigo|lei|decreto|inciso|parágrafo|cpf|cnpj|rg|conta|agência|pedido|nota|versão|voo|linha|modelo|matrícula|isbn)\.?[ \t\u00a0]*:?[ \t\u00a0]*$|§[ \t\u00a0]*$/iu'
       # "venceu 3-1", "o jogo terminou 2-2", "placar de 1-0".
       RANGE_SCORE: '/(?:^|[^\p{L}])(?:venc|ganh|perd|derrot|empat|golead|goleou|placar|resultado|partida|jogo|set|vitória|derrota)\p{L}*(?:[ \t\u00a0]+\p{L}+){0,3}[ \t\u00a0]+$/iu'
     frames:
@@ -1323,6 +1323,25 @@ rules:
       withoutConsonant:
         args: "verb: string"
         return: '/s$/.test(verb) ? verb.slice(0, -1) : verb.slice(0, -1).replace(/[aeo]$/, (vowel) => STRESSED[vowel]).replace(/^p[oô]$/, "pô")'
+      # Future and conditional endings take mesoclisis rather than enclisis in European Portuguese.
+      ENCLISIS_FUTURE: "/(?:ar|er|ir|or|ôr)(?:ei|ás|á|emos|eis|ão|ia|ias|íamos|íeis|iam)$/"
+      # True when `verb` is a lowercase finite verb eligible for European Portuguese enclisis.
+      # For "nos", exclude plural words in -s (except 1pl -mos) to avoid "Nos casos/dias..." (em+os).
+      encliticFinite:
+        args: "verb: string, pronoun: string"
+        type: boolean
+        return: >-
+          verb === verb.toLowerCase() &&
+          verb.length >= 2 &&
+          !PT_NOT_VERBS.has(verb) &&
+          !NON_FINITE.test(verb) &&
+          !ENCLISIS_FUTURE.test(verb) &&
+          !(pronoun === "nos" && /s$/.test(verb) && !/mos$/.test(verb)) &&
+          (ptFiniteVerb(verb) || ptVerbReadings(verb).length > 0)
+      # Joins verb + pronoun with enclisis, dropping final -s of 1pl -mos before -nos.
+      encliticForm:
+        args: "verb: string, pronoun: string"
+        return: 'pronoun === "nos" && verb.endsWith("mos") ? `${verb.slice(0, -1)}-nos` : `${verb}-${pronoun}`'
       # The finding for the `target` group, in the typed casing; a user word stays.
       cliticFinding:
         args: 'ctx: DetectContext, m: RegExpExecArray, replacement: string, messageKey: RawFinding["messageKey"]'
@@ -1330,8 +1349,9 @@ rules:
         let:
           typed: m.groups!.target
           span: m.indices!.groups!.target
+          cased: '/^\p{Lu}/u.test(typed) && typed !== typed.toUpperCase() ? replacement[0].toUpperCase() + replacement.slice(1) : applyWordCase(replacement, detectWordCase(typed))'
         when: "!ctx.dictionary.has(typed.toLowerCase())"
-        return: 'finding("portugueseCliticPlacement", messageKey, span[0], span[1], [applyWordCase(replacement, detectWordCase(typed))], { context: { start: m.index, end: span[1] } })'
+        return: 'finding("portugueseCliticPlacement", messageKey, span[0], span[1], [cased], { context: { start: m.index, end: span[1] } })'
     filter:
       let:
         others: 'new Set(findings.filter((f) => f.messageKey !== "review_msg_pt_mesoclisis").map((f) => f.range.start))'
@@ -1410,11 +1430,86 @@ rules:
           - '!(full !== ending && pronoun !== "nos")'
           - "!(object && !STEM_ACCENT[vowel])"
         return: 'object ? cliticFinding(ctx, m, `${stem.slice(0, -2)}${STEM_ACCENT[vowel]}-l${plainObject(pronoun)}-${full}`, "review_msg_pt_mesoclisis") : cliticFinding(ctx, m, `${stem}-${pronoun}-${full}`, "review_msg_pt_mesoclisis")'
+      # European Portuguese: an unstressed object pronoun does not open a sentence ("Me disse" ->
+      # "Disse-me", "Nos encontramos" -> "Encontramo-nos"). "se" stays out because sentence-initial
+      # "Se" is almost always the conditional conjunction ("Se quiseres").
+      - regex: "(?<target>(?<pronoun>me|te|lhe|lhes|nos){{S}}(?<verb>\\p{L}{2,})){{E}}(?!-)"
+        message: review_msg_pt_enclisis
+        let:
+          lowerPronoun: "pronoun.toLowerCase()"
+          before: "ctx.text.slice(Math.max(0, m.index - 12), m.index)"
+        when:
+          - 'ctx.lang === "pt_PT"'
+          - "SENTENCE_START.test(before)"
+          - "encliticFinite(verb, lowerPronoun)"
+          - "!ctx.dictionary.has(verb)"
+        return: 'cliticFinding(ctx, m, encliticForm(verb, lowerPronoun), "review_msg_pt_enclisis")'
+      # European Portuguese: after a plain subject pronoun opening an affirmative sentence with no
+      # attractor, the object pronoun follows the verb ("Eu te digo" -> "Eu digo-te", "Ele se
+      # chamou" -> "Ele chamou-se", "Nós nos encontramos" -> "Nós encontramo-nos").
+      - regex: "(?<subject>eu|tu|ele|ela|você|nós|eles|elas|vocês){{S}}(?<target>(?<pronoun>me|te|se|lhe|lhes|nos){{S}}(?<verb>\\p{L}{2,})){{E}}(?!-)"
+        message: review_msg_pt_enclisis
+        let:
+          lowerPronoun: "pronoun.toLowerCase()"
+          before: "ctx.text.slice(Math.max(0, m.index - 12), m.index)"
+        when:
+          - 'ctx.lang === "pt_PT"'
+          - "SENTENCE_START.test(before)"
+          - "pronoun === lowerPronoun"
+          - "encliticFinite(verb, lowerPronoun)"
+          - "!ctx.dictionary.has(verb)"
+        return: 'cliticFinding(ctx, m, encliticForm(verb, lowerPronoun), "review_msg_pt_enclisis")'
   - id: pt_BR.ao90
     checks: [portugueseAO90]
     style: match
     message: review_msg_pt_ao90
     maps:
+      # Pre-AO90 European silent-consonant spellings unambiguously dropped under AO90.
+      # Excludes words retained in pt_PT (facto, sector, contacto, carácter).
+      AO90_SILENT_CONSONANTS:
+        acção: ação
+        acções: ações
+        óptimo: ótimo
+        óptima: ótima
+        óptimos: ótimos
+        óptimas: ótimas
+        directo: direto
+        directa: direta
+        directos: diretos
+        directas: diretas
+        directamente: diretamente
+        director: diretor
+        projecto: projeto
+        projectos: projetos
+        objecto: objeto
+        objectos: objetos
+        actual: atual
+        actuais: atuais
+        actualmente: atualmente
+        actualizar: atualizar
+        exacto: exato
+        exacta: exata
+        exactamente: exatamente
+        eléctrico: elétrico
+        eléctrica: elétrica
+        actividade: atividade
+        actividades: atividades
+        colecção: coleção
+        colecções: coleções
+        selecção: seleção
+        selecções: seleções
+        direcção: direção
+        direcções: direções
+        protecção: proteção
+        excepção: exceção
+        excepções: exceções
+        recepção: receção
+        recepções: receções
+        adopção: adoção
+        optimismo: otimismo
+        optimista: otimista
+        baptismo: batismo
+        baptizar: batizar
       # Prefix -> the letters after which it keeps its hyphen (beyond h). "pan" and "circum" keep it
       # before a vowel, m and n too: pan-americano, circum-navegação. "co" always joins.
       PREFIXES:
@@ -1521,6 +1616,15 @@ rules:
         return: ao90LowerName(ctx, m, target)
       - regex: "(?:próximo|próxima|último|última|no|na|nos|nas|neste|nesta|nesse|nessa|todo|toda|todos|todas|aos|às|cada){{S}}(?<target>{{AO90_WEEKDAY}}){{E}}(?!{{S}}de{{S}}\\p{L})"
         return: ao90LowerName(ctx, m, target)
+      # Pre-AO90 European Portuguese silent consonants ("acção" -> "ação", "óptimo" -> "ótimo").
+      - regex: "(?<target>acç(?:ão|ões)|óptim[oa]s?|direct(?:[oa]s?|amente|or)|projectos?|objectos?|actua(?:l|is|lmente|lizar)|exact(?:[oa]|amente)|eléctric[oa]|actividades?|(?:colec|selec|direc|excep|recep)ç(?:ão|ões)|(?:protec|adop)ção|optimis(?:mo|ta)|bapti(?:smo|zar)){{E}}"
+        let:
+          fixed: "AO90_SILENT_CONSONANTS[target.toLowerCase()]"
+          span: "m.indices!.groups!.target"
+        when:
+          - 'ctx.lang === "pt_PT"'
+          - "!!fixed"
+        return: "ao90Finding(ctx, span[0], span[1], applyWordCase(fixed, detectWordCase(target)))"
   - id: pt_BR.invalidDates
     checks: [portugueseDates]
     style: match
@@ -3049,6 +3153,9 @@ rules:
         o cálculo: calcular
         o cadastro: cadastrar
         o registro: registrar
+        o registo: registar
+        o controlo: controlar
+        o planeamento: planear
         o envio: enviar
         o acompanhamento: acompanhar
         o monitoramento: monitorar
@@ -3088,7 +3195,7 @@ rules:
     frames:
       # "fez a análise do texto" -> "analisou o texto": a form of "fazer", "realizar" or
       # "efetuar" and a noun that names the action of a regular verb.
-      - regex: "(?<target>(?<head>realizamos|realizaram|realizavam|realizaria|realizasse|realizando|realizava|realizará|realizado|efetuamos|efetuaram|efetuavam|efetuaria|efetuasse|efetuando|realizar|realizam|realizei|realizou|efetuava|efetuará|efetuado|fazemos|fizeram|fizesse|fazendo|realizo|realiza|realize|efetuar|efetuam|efetuei|efetuou|faziam|efetuo|efetua|efetue|fazer|fazem|fazia|faria|fizer|feito|faço|fará|faça|faz|fiz|fez){{S}}(?<complement>o{{S}}desenvolvimento|o{{S}}acompanhamento|a{{S}}identificação|a{{S}}classificação|a{{S}}implementação|o{{S}}preenchimento|o{{S}}armazenamento|o{{S}}processamento|o{{S}}monitoramento|a{{S}}distribuição|a{{S}}configuração|a{{S}}reformulação|o{{S}}planejamento|o{{S}}encerramento|o{{S}}fornecimento|a{{S}}modificação|a{{S}}programação|a{{S}}solicitação|a{{S}}verificação|a{{S}}organização|a{{S}}contratação|a{{S}}atualização|o{{S}}agendamento|o{{S}}recebimento|o{{S}}treinamento|a{{S}}preparação|a{{S}}elaboração|a{{S}}negociação|a{{S}}utilização|a{{S}}publicação|a{{S}}instalação|a{{S}}divulgação|o{{S}}tratamento|o{{S}}mapeamento|o{{S}}lançamento|a{{S}}aplicação|a{{S}}alteração|a{{S}}validação|a{{S}}aprovação|a{{S}}digitação|a{{S}}conversão|a{{S}}avaliação|a{{S}}descrição|o{{S}}orçamento|o{{S}}pagamento|a{{S}}inclusão|a{{S}}exclusão|a{{S}}execução|a{{S}}marcação|a{{S}}gravação|a{{S}}apuração|a{{S}}correção|o{{S}}conserto|o{{S}}cadastro|o{{S}}registro|a{{S}}seleção|a{{S}}remoção|a{{S}}emissão|a{{S}}análise|a{{S}}limpeza|a{{S}}entrega|a{{S}}criação|a{{S}}revisão|a{{S}}leitura|o{{S}}cálculo|a{{S}}coleta|a{{S}}edição|o{{S}}ajuste|o{{S}}envio){{S}}(?<of>de|d[oa]s?)){{E}}"
+      - regex: "(?<target>(?<head>realizamos|realizaram|realizavam|realizaria|realizasse|realizando|realizava|realizará|realizado|efetuamos|efetuaram|efetuavam|efetuaria|efetuasse|efetuando|realizar|realizam|realizei|realizou|efetuava|efetuará|efetuado|fazemos|fizeram|fizesse|fazendo|realizo|realiza|realize|efetuar|efetuam|efetuei|efetuou|faziam|efetuo|efetua|efetue|fazer|fazem|fazia|faria|fizer|feito|faço|fará|faça|faz|fiz|fez){{S}}(?<complement>o{{S}}desenvolvimento|o{{S}}acompanhamento|a{{S}}identificação|a{{S}}classificação|a{{S}}implementação|o{{S}}preenchimento|o{{S}}armazenamento|o{{S}}processamento|o{{S}}monitoramento|a{{S}}distribuição|a{{S}}configuração|a{{S}}reformulação|o{{S}}planejamento|o{{S}}planeamento|o{{S}}encerramento|o{{S}}fornecimento|a{{S}}modificação|a{{S}}programação|a{{S}}solicitação|a{{S}}verificação|a{{S}}organização|a{{S}}contratação|a{{S}}atualização|o{{S}}agendamento|o{{S}}recebimento|o{{S}}treinamento|a{{S}}preparação|a{{S}}elaboração|a{{S}}negociação|a{{S}}utilização|a{{S}}publicação|a{{S}}instalação|a{{S}}divulgação|o{{S}}tratamento|o{{S}}mapeamento|o{{S}}lançamento|a{{S}}aplicação|a{{S}}alteração|a{{S}}validação|a{{S}}aprovação|a{{S}}digitação|a{{S}}conversão|a{{S}}avaliação|a{{S}}descrição|o{{S}}orçamento|o{{S}}pagamento|a{{S}}inclusão|a{{S}}exclusão|a{{S}}execução|a{{S}}marcação|a{{S}}gravação|a{{S}}apuração|a{{S}}correção|o{{S}}conserto|o{{S}}cadastro|o{{S}}registro|o{{S}}registo|o{{S}}controlo|a{{S}}seleção|a{{S}}remoção|a{{S}}emissão|a{{S}}análise|a{{S}}limpeza|a{{S}}entrega|a{{S}}criação|a{{S}}revisão|a{{S}}leitura|o{{S}}cálculo|a{{S}}coleta|a{{S}}edição|o{{S}}ajuste|o{{S}}envio){{S}}(?<of>de|d[oa]s?)){{E}}"
         return: "verbFrame(m, ctx, ACTION_SLOTS, ACTION_NOUNS)"
       # "torna possível o acesso" -> "possibilita o acesso"; "se torna possível" says "becomes".
       - regex: "(?<!(?:^|[^\\p{L}])se{{S}}|-se{{S}})(?<target>(?<head>tornamos|tornaram|tornavam|tornaria|tornasse|tornando|tornava|tornará|tornado|tornar|tornam|tornei|tornou|torno|torna|torne){{S}}(?<complement>mais{{S}}difícil|mais{{S}}rápido|impossível|mais{{S}}fácil|mais{{S}}forte|mais{{S}}fraco|mais{{S}}claro|possível)(?={{S}}(?:que|[oa]s?|um|uma|essa?|este|esta|isso|isto|tudo|\\p{L}+[çs]ão){{E}})){{E}}"
@@ -4608,6 +4715,7 @@ phrases:
     vestir o sapato = calçar o sapato
     vestir as meias = calçar as meias
     vestir os tênis = calçar os tênis
+    vestir os ténis = calçar os ténis
     vestir as botas = calçar as botas
     vestir as sandálias = calçar as sandálias
     vestir os chinelos = calçar os chinelos
@@ -4615,6 +4723,7 @@ phrases:
     veste o sapato = calça o sapato
     veste as meias = calça as meias
     veste os tênis = calça os tênis
+    veste os ténis = calça os ténis
     veste as botas = calça as botas
     veste as sandálias = calça as sandálias
     veste os chinelos = calça os chinelos
@@ -4622,6 +4731,7 @@ phrases:
     vestiu o sapato = calçou o sapato
     vestiu as meias = calçou as meias
     vestiu os tênis = calçou os tênis
+    vestiu os ténis = calçou os ténis
     vestiu as botas = calçou as botas
     vestiu as sandálias = calçou as sandálias
     vestiu os chinelos = calçou os chinelos
@@ -4629,6 +4739,7 @@ phrases:
     vesti o sapato = calcei o sapato
     vesti as meias = calcei as meias
     vesti os tênis = calcei os tênis
+    vesti os ténis = calcei os ténis
     vesti as botas = calcei as botas
     vesti as sandálias = calcei as sandálias
     vesti os chinelos = calcei os chinelos
@@ -4636,6 +4747,7 @@ phrases:
     vestia o sapato = calçava o sapato
     vestia as meias = calçava as meias
     vestia os tênis = calçava os tênis
+    vestia os ténis = calçava os ténis
     vestia as botas = calçava as botas
     vestia as sandálias = calçava as sandálias
     vestia os chinelos = calçava os chinelos
@@ -4643,6 +4755,7 @@ phrases:
     vista o sapato = calce o sapato
     vista as meias = calce as meias
     vista os tênis = calce os tênis
+    vista os ténis = calce os ténis
     vista as botas = calce as botas
     vista as sandálias = calce as sandálias
     vista os chinelos = calce os chinelos
@@ -6854,6 +6967,21 @@ phrases:
     ~realizar o registro da = ~registrar a
     ~realizar o registro dos = ~registrar os
     ~realizar o registro das = ~registrar as
+    ~fazer o registo de = ~registar
+    ~fazer o registo do = ~registar o
+    ~fazer o registo da = ~registar a
+    ~fazer o registo dos = ~registar os
+    ~fazer o registo das = ~registar as
+    ~realizar o registo de = ~registar
+    ~realizar o registo do = ~registar o
+    ~realizar o registo da = ~registar a
+    ~realizar o registo dos = ~registar os
+    ~realizar o registo das = ~registar as
+    ~fazer o controlo de = ~controlar
+    ~fazer o controlo do = ~controlar o
+    ~fazer o controlo da = ~controlar a
+    ~fazer o controlo dos = ~controlar os
+    ~fazer o controlo das = ~controlar as
     ~preparar antecipadamente = ~preparar
     ~antecipar para antes = ~antecipar
     ~ver com os olhos = ~ver

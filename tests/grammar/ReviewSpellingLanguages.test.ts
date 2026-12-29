@@ -89,6 +89,17 @@ const LANGUAGES: Record<
     lookedUp: ["concerteza", "excessão", "mais", "derrepente", "previlégio"],
     skipped: ["Pedro", "PDFs", "CPF", "nome_arquivo", "mp3"],
   },
+  pt_PT: {
+    casing: [
+      ["O GAto dorme.", "Gato"],
+      ["É BOm.", "Bom"],
+      ["Um NOvo dia.", "Novo"],
+      ["Vem AQui.", "Aqui"],
+      ["Está MUito bem.", "Muito"],
+    ],
+    lookedUp: ["concerteza", "excessão", "autocaroo", "telemovel", "previlégio"],
+    skipped: ["Pedro", "PDFs", "NIF", "nome_ficheiro", "mp3"],
+  },
   sv_SE: {
     casing: [
       ["KAtten sover.", "Katten"],

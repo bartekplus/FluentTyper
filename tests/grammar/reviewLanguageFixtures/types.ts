@@ -5,6 +5,7 @@ export const MATRIX_LANGUAGES = [
   "pl_PL",
   "es_ES",
   "pt_BR",
+  "pt_PT",
   "sv_SE",
   "hr_HR",
   "el_GR",

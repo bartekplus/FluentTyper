@@ -529,7 +529,7 @@ checks:
     category: style
     kind: numbers
     enabled: false
-    languages: [en_US, pt_BR]
+    languages: [en_US, pt_BR, pt_PT]
     text:
       title:
         en: "Small numbers in words"
@@ -1316,7 +1316,7 @@ checks:
     priority: 139
     category: grammar
     kind: wordForm
-    languages: [de_DE, fr_FR, es_ES, pt_BR, pl_PL, ar_SA]
+    languages: [de_DE, fr_FR, es_ES, pt_BR, pt_PT, pl_PL, ar_SA]
     text:
       title:
         en: "Verb tense that does not fit the date"
@@ -1503,7 +1503,7 @@ checks:
     scope: en_US
     category: grammar
     kind: wordForm
-    languages: [en_US, fr_FR, es_ES, pt_BR, pl_PL, hr_HR, sv_SE, el_GR]
+    languages: [en_US, fr_FR, es_ES, pt_BR, pt_PT, pl_PL, hr_HR, sv_SE, el_GR]
     text:
       title:
         en: "Double comparatives and superlatives"
@@ -2220,7 +2220,7 @@ checks:
     category: typography
     kind: marks
     enabled: false
-    languages: [en_US, fr_FR, pt_BR, es_ES]
+    languages: [en_US, fr_FR, pt_BR, pt_PT, es_ES]
     note: "Optional typography: x, ->, (c) and straight quotes are correct too."
     text:
       title:
@@ -2318,7 +2318,7 @@ checks:
     category: punctuation
     kind: marks
     enabled: false
-    languages: [en_US, pt_BR]
+    languages: [en_US, pt_BR, pt_PT]
     note: "Optional: many writers leave out the comma after a short opening phrase."
     text:
       title:
@@ -2947,7 +2947,7 @@ checks:
     category: spelling
     kind: typo
     safeToFix: true
-    languages: [en_US, fr_FR, de_DE, pt_BR]
+    languages: [en_US, fr_FR, de_DE, pt_BR, pt_PT]
     example:
       lang: en_US
       before: "We dont know "
@@ -3018,7 +3018,7 @@ checks:
     category: spelling
     kind: boundary
     safeToFix: true
-    languages: [en_US, de_DE, fr_FR, es_ES, pt_BR, pl_PL, sv_SE, hr_HR]
+    languages: [en_US, de_DE, fr_FR, es_ES, pt_BR, pt_PT, pl_PL, sv_SE, hr_HR]
     example:
       lang: en_US
       before: "Thanks alot "
@@ -3257,7 +3257,7 @@ checks:
     priority: 310
     category: grammar
     kind: confusedWords
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Accent that tells a noun from a verb"
@@ -3288,7 +3288,7 @@ checks:
     priority: 311
     category: grammar
     kind: confusedWords
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Commonly confused words and crase"
@@ -3319,7 +3319,7 @@ checks:
     priority: 312
     category: grammar
     kind: wordForm
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Preposition and article contractions"
@@ -3350,7 +3350,7 @@ checks:
     priority: 313
     category: typography
     kind: numbers
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Number, time and unit format"
@@ -3382,8 +3382,8 @@ checks:
     category: typography
     kind: numbers
     enabled: false
-    languages: [pt_BR]
-    note: "Optional typography: a plain x and digits in formulas are common in Brazilian text."
+    languages: [pt_BR, pt_PT]
+    note: "Optional typography: a plain x and digits in formulas are common in Portuguese text."
     text:
       title:
         en: "Times sign, subscripts and Roman centuries"
@@ -3414,7 +3414,7 @@ checks:
     priority: 315
     category: grammar
     kind: wordForm
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Position of object pronouns"
@@ -3446,7 +3446,7 @@ checks:
     category: spelling
     kind: boundary
     enabled: false
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     note: "Optional: texts in the pre-1990 European spelling hyphenate prefixes and capitalize months."
     text:
       title:
@@ -3478,7 +3478,7 @@ checks:
     priority: 317
     category: grammar
     kind: numbers
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Date that does not exist"
@@ -3509,7 +3509,7 @@ checks:
     priority: 318
     category: punctuation
     kind: marks
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Commas around asides and names"
@@ -3540,7 +3540,7 @@ checks:
     priority: 319
     category: grammar
     kind: agreement
-    languages: [pt_BR]
+    languages: [pt_BR, pt_PT]
     text:
       title:
         en: "Verb and adjective agreement"
@@ -12042,7 +12042,7 @@ rules:
           - "!(units && /^([A-Z]|[dg])$/.test(unit))"
           - >-
             !(units &&
-              ((ctx.lang === "pt_BR" &&
+              ((isLang(ctx, "pt") &&
                 (/^(?:h|min)$/.test(unit) || (unit === "km" && prefix.slice(parsed.start, parsed.numberEnd) === "0"))) ||
                 (ctx.lang === "fr_FR" && unit === "h")))
           - >-

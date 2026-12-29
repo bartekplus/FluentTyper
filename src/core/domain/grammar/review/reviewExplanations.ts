@@ -2366,6 +2366,17 @@ const EXPLANATIONS = {
     "Po não, que, quem, nunca i podobnych słowach portugalski stawia zaimek dopełnienia przed czasownikiem (não me diga).",
     "Depois de não, que, quem, nunca e palavras semelhantes, o pronome vem antes do verbo (não me diga).",
   ],
+  review_msg_pt_enclisis: [
+    "In European Portuguese, an unstressed object pronoun goes after the verb with a hyphen at the start of a sentence or in a plain affirmative clause (Disse-me, Ele chamou-me).",
+    "En portugais européen, un pronom complément atone se place après le verbe avec un trait d'union en début de phrase ou dans une proposition affirmative simple (Disse-me, Ele chamou-me).",
+    "U europskom portugalskom nenaglašena zamjenica objekta dolazi iza glagola sa spojnicom na početku rečenice ili u jednostavnoj potvrdnoj rečenici (Disse-me, Ele chamou-me).",
+    "En portugués europeo, el pronombre átono se coloca detrás del verbo con guion al inicio de la oración o en una oración afirmativa simple (Disse-me, Ele chamou-me).",
+    "Στα ευρωπαϊκά πορτογαλικά η άτονη αντωνυμία-αντικείμενο μπαίνει μετά το ρήμα με ενωτικό στην αρχή της πρότασης ή σε απλή καταφατική πρόταση (Disse-me, Ele chamou-me).",
+    "I europeisk portugisiska står ett obetonat objektspronomen efter verbet med bindestreck i början av en mening eller i en enkel jakande sats (Disse-me, Ele chamou-me).",
+    "Im europäischen Portugiesisch steht ein unbetontes Objektpronomen am Satzanfang oder in einem einfachen Aussagesatz mit Bindestrich hinter dem Verb (Disse-me, Ele chamou-me).",
+    "W europejskiej odmianie portugalskiego nieakcentowany zaimek dopełnienia stoi z łącznikiem po czasowniku na początku zdania lub w prostym zdaniu twierdzącym (Disse-me, Ele chamou-me).",
+    "Em português europeu, o pronome átono coloca-se depois do verbo com hífen no início de frase ou numa oração afirmativa simples (Disse-me, Ele chamou-me).",
+  ],
   review_msg_pt_mesoclisis: [
     "Portuguese puts an object pronoun inside a future or conditional verb, not after it (poder-se-ia, dir-lhe-ei, trá-lo-ia).",
     "Le portugais place le pronom complément à l'intérieur d'un verbe au futur ou au conditionnel, pas après (poder-se-ia, dir-lhe-ei, trá-lo-ia).",

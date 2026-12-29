@@ -10,7 +10,7 @@ import { MATRIX_LANGUAGES } from "./reviewLanguageFixtures/types";
 const COLUMNS = [...MATRIX_LANGUAGES, "auto_detect"];
 const doc = readFileSync("docs/review-language-matrix.md", "utf8");
 const rows = new Map(
-  [...doc.matchAll(/^\| `(\w+)`\s*\|((?:\s*[SUX]\s*\|){11})\s*(.*?)\s*\|$/gm)].map((m) => [
+  [...doc.matchAll(/^\| `(\w+)`\s*\|((?:\s*[SUX]\s*\|){12})\s*(.*?)\s*\|$/gm)].map((m) => [
     m[1],
     {
       cells: m[2]

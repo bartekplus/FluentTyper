@@ -32,19 +32,23 @@ describe("libpresage data loaders", () => {
     expect(LOADER).toContain("/resources_js/ar_SA/hunspell/ar_SA.dic");
   });
 
-  test("the Arabic loader metadata matches ar_SA.data and excludes aspell", () => {
-    // Parse ar_SA's own loadPackage({...}) metadata, not the whole bundle.
-    const pkgNameAt = LOADER.search(/PACKAGE_NAME\s*=\s*['"]ar_SA\.data['"]/);
-    expect(pkgNameAt).toBeGreaterThan(-1);
-    const match = LOADER.slice(pkgNameAt).match(
-      /loadPackage\((\{"?files"?:[\s\S]*?"?remote_package_size"?:\s*\d+\})\)/,
+  function extractPackageMetadata(packageFile: string) {
+    const escaped = packageFile.replace(/\./g, "\\.");
+    const pkgAt = LOADER.search(new RegExp(`['"]${escaped}['"]`));
+    expect(pkgAt).toBeGreaterThan(-1);
+    const match = LOADER.slice(pkgAt).match(
+      /\((\{"?files"?:[\s\S]*?"?remote_package_size"?:\s*\d+\})\)/,
     );
     expect(match).not.toBeNull();
     // Minified emscripten output leaves object keys unquoted; quote them for JSON.
-    const metadata = JSON.parse(match![1].replace(/([{,])(\w+):/g, '$1"$2":')) as {
+    return JSON.parse(match![1].replace(/([{,])(\w+):/g, '$1"$2":')) as {
       files: { filename: string; start: number; end: number }[];
       remote_package_size: number;
     };
+  }
+
+  test("the Arabic loader metadata matches ar_SA.data and excludes aspell", () => {
+    const metadata = extractPackageMetadata("ar_SA.data");
 
     expect(metadata.remote_package_size).toBe(statSync(`${PACKAGE_DIR}/ar_SA.data`).size);
     expect(metadata.files.length).toBeGreaterThan(0);
@@ -53,6 +57,21 @@ describe("libpresage data loaders", () => {
     for (const file of metadata.files) {
       expect(file.filename.startsWith("/resources_js/ar_SA/")).toBe(true);
       expect(file.filename).not.toContain("/aspell/");
+    }
+    const totalBytes = metadata.files.reduce((sum, file) => sum + (file.end - file.start), 0);
+    expect(totalBytes).toBe(metadata.remote_package_size);
+  });
+
+  test("a European Portuguese (pt_PT) loader is present and matches pt_PT.data", () => {
+    expect(LOADER).toContain("pt_PT.data");
+    expect(LOADER).toContain("/resources_js/pt_PT/ngrams_db/ngrams.trie");
+    expect(LOADER).toContain("/resources_js/pt_PT/hunspell/pt_PT.dic");
+    expect(LOADER).toContain("/resources_js/pt_PT/aspell/pt_PT.multi");
+    const metadata = extractPackageMetadata("pt_PT.data");
+    expect(metadata.remote_package_size).toBe(statSync(`${PACKAGE_DIR}/pt_PT.data`).size);
+    expect(metadata.files.length).toBeGreaterThan(0);
+    for (const file of metadata.files) {
+      expect(file.filename.startsWith("/resources_js/pt_PT/")).toBe(true);
     }
     const totalBytes = metadata.files.reduce((sum, file) => sum + (file.end - file.start), 0);
     expect(totalBytes).toBe(metadata.remote_package_size);

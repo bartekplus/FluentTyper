@@ -20,6 +20,10 @@ test("coordinator keeps paste and protected contexts outside measurement formatt
     "1,50\u00a0kg ",
   );
   grammar.updateLanguage("pt-PT");
+  expect(grammar.run({ ...input, beforeCursor: "Massa: 1,50kg " })?.replacement).toBe(
+    "1,50\u00a0kg ",
+  );
+  grammar.updateLanguage("fr-CA");
   expect(grammar.run(input)).toBeNull();
 });
 

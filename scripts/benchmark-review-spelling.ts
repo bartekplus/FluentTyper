@@ -35,6 +35,12 @@ const WORDS: Record<
     foreign: ["essentiellement", "understanding", "wonderful", "maintenant", "schnell"],
     short: ["dd", "ll", "nao"],
   },
+  pt_PT: {
+    known: ["casa", "rapidamente", "obrigado", "económico", "autocarro"],
+    typo: ["rapidamete", "trabalhamso", "obrigafo", "autocaroo", "econômico"],
+    foreign: ["essentiellement", "understanding", "wonderful", "maintenant", "schnell"],
+    short: ["dd", "ll", "nao"],
+  },
   pl_PL: {
     known: ["dom", "szybko", "dziękuję", "pracujemy", "rzeczywiście"],
     typo: ["szybo", "dziekuje", "pracujmey", "rzeczywiscie", "wogóle"],

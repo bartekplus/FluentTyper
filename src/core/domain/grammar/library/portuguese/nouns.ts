@@ -173,18 +173,38 @@ export const ptPlainVowels = (word: string): string =>
   word.replace(/[áâéêíóôú]/g, (vowel) => PLAIN_VOWEL[vowel]);
 
 let twins: Map<string, string[]> | undefined;
+let ptPtTwins: Map<string, string[]> | undefined;
 let accented: Set<string> | undefined;
 /** The unaccented verb form of an accented noun or adjective twin ("cópia" -> "copia"). */
 export function ptVerbTwin(word: string): string | undefined {
-  accented ??= new Set(
-    graphWords(reviewData<typeof Paronyms>("pt").PORTUGUESE_PARONYMS).flatMap((row) =>
-      row.split("|"),
-    ),
-  );
+  if (!accented) {
+    const data = reviewData<typeof Paronyms>("pt");
+    accented = new Set(
+      [
+        ...graphWords(data.PORTUGUESE_PARONYMS),
+        ...(data.PORTUGUESE_PT_PT_PARONYMS ? graphWords(data.PORTUGUESE_PT_PT_PARONYMS) : []),
+      ].flatMap((row) => row.split("|")),
+    );
+  }
   return accented.has(word) ? ptPlainVowels(word) : undefined;
 }
 /** The accented noun or adjective twins of an unaccented verb form ("copia" -> ["cópia"]). */
-export function ptAccentedTwins(word: string): string[] | undefined {
+export function ptAccentedTwins(word: string, lang?: string): string[] | undefined {
+  if (lang === "pt_PT") {
+    if (!ptPtTwins) {
+      const data = reviewData<typeof Paronyms>("pt");
+      ptPtTwins = new Map(
+        (data.PORTUGUESE_PT_PT_PARONYMS ? graphWords(data.PORTUGUESE_PT_PT_PARONYMS) : []).map(
+          (row) => {
+            const forms = row.split("|");
+            return [ptPlainVowels(forms[0]), forms];
+          },
+        ),
+      );
+    }
+    const override = ptPtTwins.get(word);
+    if (override) return override;
+  }
   twins ??= new Map(
     graphWords(reviewData<typeof Paronyms>("pt").PORTUGUESE_PARONYMS).map((row) => {
       const forms = row.split("|");
