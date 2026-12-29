@@ -231,7 +231,7 @@ describe("AppearanceStudio theme value compatibility", () => {
     registry[KEY_AUTOCOMPLETE_ON_TAB].set(true);
     registry[KEY_HORIZONTAL_SUGGESTIONS].set(true);
 
-    expect(keys()).toEqual(["↑↓", "Tab ⏎ Space", "Esc"]);
+    expect(keys()).toEqual(["←→", "Tab ⏎ Space", "Esc"]);
     expect(preview().dataset.ftLayout).toBe("horizontal");
   });
 

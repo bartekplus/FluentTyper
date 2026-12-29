@@ -25,7 +25,9 @@ import {
   CMD_CONTENT_SCRIPT_DISABLE_REVIEW_RULE,
   CMD_CONTENT_SCRIPT_REVIEW_SPELLING,
   CMD_CONTENT_SCRIPT_REVIEW_ENGINE,
+  CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE,
   DEFAULT_DEBUG_PRESAGE_PREDICTOR_ENABLED,
+  KEY_EMOJI_SUGGESTIONS,
   KEY_LANGUAGE,
   KEY_SITE_PROFILES,
   KEY_DEBUG_PRESAGE_PREDICTOR_ENABLED,
@@ -1974,5 +1976,38 @@ describe("background routing and lifecycle", () => {
       expect.objectContaining({ lang: "fr_FR" }),
       undefined,
     );
+  });
+
+  test("onMessage resolves closed :shortcode: emoji only when enabled and outside code mode (#541)", async () => {
+    const harness = await loadBackgroundHarness({
+      [KEY_EMOJI_SUGGESTIONS]: true,
+      [KEY_SITE_PROFILES]: {
+        "code.example": { language: "en_US", codeMode: true },
+      },
+    });
+    const send = async (query: string, domain = "plain.example") => {
+      harness.getDomain.mockReturnValue(domain);
+      const sendResponse = jest.fn();
+      expect(
+        harness.onMessage(
+          { command: CMD_CONTENT_SCRIPT_RESOLVE_EMOJI_SHORTCODE, context: { query } },
+          {
+            tab: { id: 1, url: `https://${domain}/post` },
+            frameId: 0,
+          } as chrome.runtime.MessageSender,
+          sendResponse,
+        ),
+      ).toBe(true);
+      await flushPromises();
+      await flushPromises();
+      return sendResponse.mock.calls[0]?.[0] as { emoji: string | null };
+    };
+
+    expect(await send("joy")).toEqual({ emoji: "😂" });
+    expect(await send("fi")).toEqual({ emoji: null });
+    expect(await send("joy", "code.example")).toEqual({ emoji: null });
+
+    harness.state[KEY_EMOJI_SUGGESTIONS] = false;
+    expect(await send("joy")).toEqual({ emoji: null });
   });
 });

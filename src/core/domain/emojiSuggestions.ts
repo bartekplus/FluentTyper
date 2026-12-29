@@ -2,6 +2,7 @@ import emojiKeywords from "emojilib";
 import { MIN_SHORTCODE_QUERY_LENGTH } from "./emojiShortcode";
 
 export {
+  extractClosedEmojiShortcode,
   extractEmojiShortcode,
   extractEmojiShortcodeSuffix,
   type EmojiShortcode,
@@ -139,6 +140,62 @@ export function matchEmoji(token: string, limit: number, prefix = true): EmojiMa
     .sort((a, b) => a.score - b.score)
     .slice(0, limit)
     .map(({ entry: { emoji, name } }) => ({ emoji, name }));
+}
+
+// Standard Slack/GitHub/Discord shortcodes whose emojilib canonical name differs
+// from the common alias (e.g. "red_heart" vs "heart", "hundred_points" vs "100").
+const STANDARD_SHORTCODE_OVERRIDES: Readonly<Record<string, string>> = {
+  heart: "❤️",
+  smile: "😄",
+  "100": "💯",
+  sob: "😭",
+  cry: "😢",
+  tada: "🎉",
+  wave: "👋",
+  thumbsup: "👍",
+  thumbsdown: "👎",
+};
+
+const EMOJI_BY_GLYPH = new Map(EMOJI_ENTRIES.map((entry) => [entry.emoji, entry]));
+
+function exactShortcodeScore(entry: EmojiEntry, query: string): number | null {
+  if (entry.shortcode === query || entry.shortAliases.includes(query)) {
+    return 0;
+  }
+  const nameWord = entry.nameWords.indexOf(query);
+  if (nameWord !== -1) {
+    return TIER_STEP + nameWord;
+  }
+  const keyword = entry.keywords.indexOf(query);
+  return keyword === -1 ? null : 2 * TIER_STEP + keyword;
+}
+
+/**
+ * Resolves a closed ":query:" shortcode to a single emoji without prefix matching
+ * (#541), so incomplete prefixes like ":fi:" or unknown tokens like ":foo:" stay
+ * untouched while exact shortcodes and aliases like ":joy:" expand directly.
+ */
+export function resolveClosedEmojiShortcode(query: string): EmojiMatch | null {
+  const normalized = query.toLocaleLowerCase();
+  if (normalized.length < MIN_SHORTCODE_QUERY_LENGTH) {
+    return null;
+  }
+  if (Object.hasOwn(STANDARD_SHORTCODE_OVERRIDES, normalized)) {
+    const emoji = STANDARD_SHORTCODE_OVERRIDES[normalized];
+    const entry = EMOJI_BY_GLYPH.get(emoji);
+    return { emoji, name: entry?.name ?? normalized };
+  }
+  let best: { score: number; entry: EmojiEntry } | null = null;
+  for (const entry of EMOJI_ENTRIES) {
+    const score = exactShortcodeScore(entry, normalized);
+    if (score !== null && (best === null || score < best.score)) {
+      best = { score, entry };
+      if (score === 0) {
+        break;
+      }
+    }
+  }
+  return best ? { emoji: best.entry.emoji, name: best.entry.name } : null;
 }
 
 /**

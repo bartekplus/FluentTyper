@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  extractClosedEmojiShortcode,
   extractEmojiShortcode,
   extractEmojiShortcodeSuffix,
   matchEmoji,
   matchEmojiShortcode,
+  resolveClosedEmojiShortcode,
 } from "../src/core/domain/emojiSuggestions";
 
 const emojiFor = (token: string, limit = 2, prefix = true) =>
@@ -135,4 +137,52 @@ describe("matchEmojiShortcode (#536)", () => {
     expect(shortcodeEmojiFor("f", 5)).toEqual([]);
     expect(shortcodeEmojiFor("fire", 0)).toEqual([]);
   });
+});
+
+describe("closed :shortcode: auto-expansion (#541)", () => {
+  test.each([
+    [":joy:", { token: ":joy:", query: "joy", start: 0 }],
+    ["hello :joy:", { token: ":joy:", query: "joy", start: 6 }],
+    ["hello\n:thumbs_up:", { token: ":thumbs_up:", query: "thumbs_up", start: 6 }],
+    ["hello :+1:", { token: ":+1:", query: "+1", start: 6 }],
+    ["hello :FIRE:", { token: ":FIRE:", query: "fire", start: 6 }],
+  ])("extractClosedEmojiShortcode(%p) -> %o", (input, expected) => {
+    expect(extractClosedEmojiShortcode(input)).toEqual(expected);
+  });
+
+  test.each([
+    ":",
+    "::",
+    ":a:",
+    ":joy",
+    "Note:joy:",
+    "http://example.com:",
+    "12:30:",
+    "std::vector:",
+    "hello :joy: ",
+  ])("extractClosedEmojiShortcode ignores %p", (input) => {
+    expect(extractClosedEmojiShortcode(input)).toBeNull();
+  });
+
+  test.each([
+    ["joy", "😂"],
+    ["fire", "🔥"],
+    ["thumbs_up", "👍"],
+    ["+1", "👍"],
+    ["-1", "👎"],
+    ["heart", "❤️"],
+    ["smile", "😄"],
+    ["100", "💯"],
+    ["rocket", "🚀"],
+    ["ok", "👌"],
+  ])("resolveClosedEmojiShortcode(%p) -> %s", (query, expectedEmoji) => {
+    expect(resolveClosedEmojiShortcode(query)?.emoji).toBe(expectedEmoji);
+  });
+
+  test.each(["", "f", "fi", "th", "foo", "nonexistent_emoji"])(
+    "resolveClosedEmojiShortcode ignores prefix/unknown %p",
+    (query) => {
+      expect(resolveClosedEmojiShortcode(query)).toBeNull();
+    },
+  );
 });

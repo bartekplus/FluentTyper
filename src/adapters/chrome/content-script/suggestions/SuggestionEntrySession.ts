@@ -4,7 +4,9 @@ import { isCredentialField } from "./FieldEligibility";
 import { isSearchField } from "./NativeAutocompleteConflictDetector";
 import { suggestionLanguageLabel } from "@core/domain/suggestionPopup/markup";
 import { createLogger } from "@core/application/logging/Logger";
+import { extractClosedEmojiShortcode, type EmojiShortcode } from "@core/domain/emojiShortcode";
 import type { GrammarEdit, GrammarEventType } from "@core/domain/grammar/types";
+import { resolveSelectionWrapper } from "@core/domain/grammar/wrapSelection";
 import { SUPPORTED_LANGUAGES } from "@core/domain/lang";
 import { extractPreviousWordFromBeforeCursor } from "@core/domain/personalization/PersonalizationPolicy";
 import type { PredictionInputAction } from "@core/domain/messageTypes";
@@ -23,6 +25,7 @@ import {
   shouldReleaseAcceptedSuggestionSuppressionOnKeydown,
   syncAcceptedSuggestionTrailingSpaceState,
 } from "./SuggestionAcceptedState";
+import { isSuggestionMenuHorizontal, isSuggestionMenuHostVisible } from "./SuggestionMenuHost";
 import { TextTargetAdapter } from "./TextTargetAdapter";
 import {
   nextLiveGrammarProposal,
@@ -103,6 +106,10 @@ export class SuggestionEntrySession {
   private grammarProposalQueue: Promise<void> = Promise.resolve();
   // Bumped by every edit: an answer for text that has changed since is not shown.
   private grammarProposalToken = 0;
+  // Bumped by every edit: a closed :shortcode: answer for stale text is dropped.
+  private emojiShortcodeToken = 0;
+  // True while wrapSelectedText executes a synchronous native insertText echo.
+  private wrappingSelection = false;
   // The text before the caret the shown proposal was found in.
   private grammarProposalText: string | null = null;
 
@@ -125,6 +132,7 @@ export class SuggestionEntrySession {
     if (contextChanged) {
       this.interactionGeneration += 1;
       this.grammarProposalToken += 1;
+      this.emojiShortcodeToken += 1;
       this.entry.requestId += 1;
       this.options.predictionCoordinator.cancelPending(this.entry);
       this.clearSuggestions();
@@ -143,6 +151,7 @@ export class SuggestionEntrySession {
       this.options.onPauseChange(paused);
       this.entry.requestId += 1;
       this.grammarProposalToken += 1;
+      this.emojiShortcodeToken += 1;
       this.options.predictionCoordinator.cancelPending(this.entry);
       this.clearPendingIdleTimer();
       this.options.clearPendingFallback();
@@ -220,6 +229,7 @@ export class SuggestionEntrySession {
     keyboardEvent: KeyboardEvent,
     controls: {
       dispatchKeyboard: () => void;
+      consumeKeyboardEvent?: (event: KeyboardEvent) => void;
       dismissEntry: (keepActive?: boolean) => void;
       storePendingFallback: (pending: PendingKeyFallback) => void;
       runReconcile: () => void;
@@ -260,8 +270,14 @@ export class SuggestionEntrySession {
       this.clearAcceptedSuggestionTransientState();
     }
 
-    if (shouldDismissSuggestionsOnKeydown(keyboardEvent)) {
+    const horizontalMenuVisible =
+      isSuggestionMenuHostVisible(this.entry.menu) && isSuggestionMenuHorizontal(this.entry.menu);
+    if (shouldDismissSuggestionsOnKeydown(keyboardEvent, horizontalMenuVisible)) {
       controls.dismissEntry(true);
+      return;
+    }
+
+    if (this.tryWrapSelectionOnKeydown(keyboardEvent, controls)) {
       return;
     }
 
@@ -296,6 +312,9 @@ export class SuggestionEntrySession {
   }
 
   public handleInput(event: Event, deferHostInput = true): void {
+    if (this.wrappingSelection) {
+      return;
+    }
     // Quill reconciles native DOM input in a MutationObserver microtask. A
     // nested native edit during its input event can duplicate the typed key.
     // slate-react applies a native keystroke to its model in its React input
@@ -402,6 +421,7 @@ export class SuggestionEntrySession {
     this.entry.isComposing = true;
     this.entry.requestId += 1;
     this.grammarProposalToken += 1;
+    this.emojiShortcodeToken += 1;
     this.clearPendingIdleTimer();
     this.options.predictionCoordinator.cancelPending(this.entry);
     this.clearSuggestions();
@@ -1221,6 +1241,10 @@ export class SuggestionEntrySession {
           })()
         : null);
 
+    const hadTrailingSpaceSuggestionEdit =
+      this.entry.pendingExtensionEdit?.source === "suggestion" &&
+      /[ \xA0]$/.test(this.entry.pendingExtensionEdit.replacementText);
+
     if (snapshot) {
       this.syncEditStateWithSnapshot(snapshot);
     }
@@ -1247,6 +1271,13 @@ export class SuggestionEntrySession {
     });
     this.handleRecentAcceptanceEdit(inputAction, cursorContext.beforeCursor);
     const predictionContextDurationMs = performance.now() - predictionStartedAt;
+    const excludeRules =
+      hadTrailingSpaceSuggestionEdit &&
+      inputAction === "insert" &&
+      typedKey === " " &&
+      /[ \xA0]{2}$/.test(cursorContext.beforeCursor)
+        ? ["doubleSpaceToPeriod"]
+        : undefined;
     const grammarEdit =
       !allowPredictionWithNonCollapsedSelection && cursorContext.safeForGrammar
         ? this.options.grammarCoordinator.run({
@@ -1255,6 +1286,7 @@ export class SuggestionEntrySession {
             afterCursor: cursorContext.afterCursor,
             inputAction,
             triggers: this.resolveLocalGrammarTriggers(event, cursorContext.beforeCursor),
+            excludeRules,
           })
         : null;
 
@@ -1329,7 +1361,15 @@ export class SuggestionEntrySession {
       typedKey,
     });
     const predictionBeforeCursor = predictionContext.beforeCursor;
+    const isPasteInput = this.entry.pendingGrammarPaste || inputTypeOf(event) === "insertFromPaste";
     this.recordPredictionInput(inputAction, predictionBeforeCursor, isTextValueTarget);
+
+    this.tryExpandClosedEmojiShortcode({
+      beforeCursor: predictionBeforeCursor,
+      inputAction,
+      isPaste: isPasteInput,
+      safeForGrammar: predictionContext.safeForGrammar,
+    });
 
     if (this.options.inlineSuggestionEnabled) {
       this.options.renderInline();
@@ -1656,6 +1696,58 @@ export class SuggestionEntrySession {
     this.options.recordPersonalizationReverted?.(recent.eventId);
   }
 
+  private tryWrapSelectionOnKeydown(
+    event: KeyboardEvent,
+    controls: {
+      consumeKeyboardEvent?: (event: KeyboardEvent) => void;
+      dismissEntry: (keepActive?: boolean) => void;
+    },
+  ): boolean {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      this.entry.isComposing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      isSearchField(this.entry.elem) ||
+      TextTargetAdapter.hasCollapsedSelection(this.entry.elem)
+    ) {
+      return false;
+    }
+    const enabledGrammarRules = this.options.enabledGrammarRules;
+    if (!enabledGrammarRules?.length) {
+      return false;
+    }
+    const isCodeContext = resolveCodeContext(this.entry.elem) !== "prose";
+    const wrapper = resolveSelectionWrapper({
+      key: event.key,
+      enabledGrammarRules,
+      lang: this.options.getLang(),
+      isCodeContext,
+    });
+    if (!wrapper) {
+      return false;
+    }
+    let wrapped = false;
+    this.wrappingSelection = true;
+    try {
+      wrapped = this.options.textEditService.wrapSelectedText(
+        this.entry,
+        wrapper.open,
+        wrapper.close,
+      );
+    } finally {
+      this.wrappingSelection = false;
+    }
+    if (!wrapped) {
+      return false;
+    }
+    controls.consumeKeyboardEvent?.(event);
+    controls.dismissEntry(true);
+    return true;
+  }
+
   private clearAcceptedSuggestionTransientState(): void {
     this.lastAcceptedSuggestion = null;
     this.recentAcceptedPersonalization = null;
@@ -1867,6 +1959,76 @@ export class SuggestionEntrySession {
     // No typing rule runs on a pause. What only Review would fix is offered, never
     // applied: the newest finding not seen before becomes the menu's last row.
     this.readGrammarProposals(true);
+  }
+
+  private tryExpandClosedEmojiShortcode(args: {
+    beforeCursor: string;
+    inputAction: PredictionInputAction;
+    isPaste: boolean;
+    safeForGrammar: boolean;
+  }): void {
+    this.emojiShortcodeToken += 1;
+    if (
+      !this.options.emojiSuggestions ||
+      !this.options.resolveEmojiShortcode ||
+      args.inputAction !== "insert" ||
+      args.isPaste ||
+      !args.safeForGrammar ||
+      isSearchField(this.entry.elem) ||
+      resolveCodeContext(this.entry.elem) === "code" ||
+      measurementEditingContext(this.entry.elem) === "protected"
+    ) {
+      return;
+    }
+    const shortcode = extractClosedEmojiShortcode(args.beforeCursor);
+    if (!shortcode) {
+      return;
+    }
+    this.applyClosedEmojiShortcode(shortcode, args.beforeCursor);
+  }
+
+  private applyClosedEmojiShortcode(shortcode: EmojiShortcode, expectedBeforeCursor: string): void {
+    const resolve = this.options.resolveEmojiShortcode;
+    if (!resolve) {
+      return;
+    }
+    const token = this.emojiShortcodeToken;
+    const generation = this.interactionGeneration;
+    void resolve(shortcode.query)
+      .then((emoji) => {
+        if (
+          !emoji ||
+          token !== this.emojiShortcodeToken ||
+          generation !== this.interactionGeneration ||
+          !this.refreshInteraction() ||
+          !this.options.isFocused() ||
+          this.resolveUnstableInputSkipReason() !== null
+        ) {
+          return;
+        }
+        const liveSnapshot = TextTargetAdapter.snapshot(this.entry.elem);
+        const liveContext = this.resolveEditableCursorContext(liveSnapshot);
+        if (!liveContext.safeForGrammar || liveContext.beforeCursor !== expectedBeforeCursor) {
+          return;
+        }
+        const applyResult = this.options.textEditService.applyGrammarEdit(
+          this.entry,
+          {
+            replacement: emoji,
+            deleteBackwards: shortcode.token.length,
+            deleteForwards: 0,
+            strict: true,
+          },
+          {
+            snapshot: liveContext.snapshot,
+            contentEditableContext: liveContext.applyContext,
+          },
+        );
+        if (applyResult.applied) {
+          this.clearSuggestions();
+        }
+      })
+      .catch(() => undefined);
   }
 
   private handleSuppressedInput(): void {

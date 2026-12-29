@@ -37,6 +37,8 @@ import {
   KEY_CODE_MODE,
   KEY_EMOJI_FIRST,
   KEY_EMOJI_SUGGESTIONS,
+  KEY_HORIZONTAL_SUGGESTIONS,
+  KEY_SHOW_SUGGESTION_FOOTER,
 } from "../../src/core/domain/constants";
 import { SUPPORTED_PREDICTION_LANGUAGE_KEYS } from "../../src/core/domain/lang";
 import { grammarRuleSelectionToOverrides } from "../../src/core/domain/grammar/GrammarRuleSettings";
@@ -13276,6 +13278,170 @@ describeE2E(`Extension E2E Test [${BROWSER_TYPE}]`, () => {
         await setSettings(worker, {
           [KEY_EMOJI_SUGGESTIONS]: false,
           [KEY_EMOJI_FIRST]: false,
+          [KEY_CODE_MODE]: false,
+        });
+        await notifyConfigChange(browser, worker);
+      }
+    },
+    suiteTimeout(30000, 45000),
+  );
+
+  test(
+    "Horizontal row suggestions navigate with Left/Right arrows, show ←→ footer hints, and dismiss on Up/Down",
+    async () => {
+      await setSettings(worker, {
+        ...INLINE_MODE_OFF,
+        [KEY_LANGUAGE]: "en_US",
+        [KEY_HORIZONTAL_SUGGESTIONS]: true,
+        [KEY_SHOW_SUGGESTION_FOOTER]: true,
+        [KEY_AUTOCOMPLETE_ON_TAB]: true,
+        [KEY_INSERT_SPACE_AFTER_AUTOCOMPLETE]: true,
+      });
+      await notifyConfigChange(browser, worker);
+      try {
+        await gotoTestPage(page);
+        await waitForInputReady(page, "#test-input");
+
+        await typeInInput(page, "#test-input", "hel");
+        const suggestions = await waitUntil(
+          "horizontal suggestions for hel",
+          async () => {
+            const texts = await getVisibleSuggestionTexts(page);
+            return texts.length >= 2 ? texts : false;
+          },
+          { timeoutMs: SUGGESTION_TIMEOUT_MS },
+        );
+
+        const footerText = await page.evaluate(() => {
+          const menus = Array.from(document.querySelectorAll<HTMLElement>('[id^="ft-menu-"]'));
+          const visible = menus.find((menu) => getComputedStyle(menu).display !== "none");
+          return visible?.shadowRoot?.querySelector(".ft-suggestion-footer")?.textContent ?? "";
+        });
+        expect(footerText).toContain("←→");
+
+        // ArrowRight selects the second suggestion; Tab accepts it.
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Tab");
+        await waitForInputContentEqual(page, "#test-input", suggestions[1]);
+
+        // ArrowDown dismisses the horizontal menu without being blocked.
+        await clearInputContent(page, "#test-input");
+        await typeInInput(page, "#test-input", "hel");
+        await waitForVisibleSuggestionTexts(page, SUGGESTION_TIMEOUT_MS);
+        await page.keyboard.press("ArrowDown");
+        await waitForNoVisibleSuggestions(page);
+      } finally {
+        await setSettings(worker, {
+          [KEY_HORIZONTAL_SUGGESTIONS]: false,
+          [KEY_SHOW_SUGGESTION_FOOTER]: false,
+        });
+        await notifyConfigChange(browser, worker);
+      }
+    },
+    suiteTimeout(30000, 45000),
+  );
+
+  test(
+    "Auto-bracket skips start of existing word and wraps selected text with quotes and brackets",
+    async () => {
+      const selector = "#test-input";
+      await openEnglishField(selector, ["autoBracketClose"]);
+
+      // Typing '"' right before an existing word inserts a single quote, not '""'.
+      await clearInputContent(page, selector);
+      await typeInInput(page, selector, "hello");
+      await page.evaluate((sel) => {
+        const el = document.querySelector<HTMLInputElement>(sel)!;
+        el.focus();
+        el.setSelectionRange(0, 0);
+      }, selector);
+      await page.keyboard.type('"');
+      await waitForInputContentEqual(page, selector, '"hello');
+
+      // Selecting a word and typing wrapper characters wraps the selection and keeps it selected.
+      await clearInputContent(page, selector);
+      await typeInInput(page, selector, "say hello world");
+      await page.evaluate((sel) => {
+        const el = document.querySelector<HTMLInputElement>(sel)!;
+        el.focus();
+        el.setSelectionRange(4, 9);
+      }, selector);
+      await page.keyboard.type('"');
+      await waitForInputContentEqual(page, selector, 'say "hello" world');
+
+      await page.keyboard.type("(");
+      await waitForInputContentEqual(page, selector, 'say "(hello)" world');
+
+      // Native undo restores the previous state.
+      await pressUndo(page);
+      await waitForInputContentEqual(page, selector, 'say "hello" world');
+    },
+    suiteTimeout(30000, 45000),
+  );
+
+  test(
+    "Comma automatic spacing accounts for existing trailing space and double-space avoids mid-text periods",
+    async () => {
+      const selector = "#test-input";
+      await openEnglishField(selector, [
+        "commaPeriodSpacing",
+        "doubleSpaceToPeriod",
+        "collapseRepeatedSpaces",
+      ]);
+
+      // Inserting ',' before an existing space must not create a double space.
+      await clearInputContent(page, selector);
+      await typeInInput(page, selector, "Hello world");
+      await page.evaluate((sel) => {
+        const el = document.querySelector<HTMLInputElement>(sel)!;
+        el.focus();
+        el.setSelectionRange(5, 5);
+      }, selector);
+      await page.keyboard.type(",");
+      await waitForInputContentEqual(page, selector, "Hello, world");
+
+      // Pressing Space in the middle of existing text must not turn into a period.
+      await clearInputContent(page, selector);
+      await typeInInput(page, selector, "Hello world");
+      await page.evaluate((sel) => {
+        const el = document.querySelector<HTMLInputElement>(sel)!;
+        el.focus();
+        el.setSelectionRange(6, 6);
+      }, selector);
+      await page.keyboard.type(" ");
+      await waitForInputContentEqual(page, selector, "Hello world");
+    },
+    suiteTimeout(30000, 45000),
+  );
+
+  test(
+    "Closed emoji shortcode like :joy: expands directly without selecting from suggestions",
+    async () => {
+      await setSettings(worker, {
+        ...INLINE_MODE_OFF,
+        [KEY_LANGUAGE]: "en_US",
+        [KEY_CODE_MODE]: false,
+        [KEY_EMOJI_SUGGESTIONS]: true,
+      });
+      await notifyConfigChange(browser, worker);
+      try {
+        await gotoTestPage(page);
+        await waitForInputReady(page, "#test-input");
+
+        await typeInInput(page, "#test-input", "haha :joy:");
+        await waitForInputContentEqual(page, "#test-input", "haha 😂");
+
+        // Native undo restores the literal shortcode.
+        await pressUndo(page);
+        await waitForInputContentEqual(page, "#test-input", "haha :joy:");
+
+        // Incomplete prefix shortcodes are not expanded.
+        await clearInputContent(page, "#test-input");
+        await typeInInput(page, "#test-input", "test :fi:");
+        await waitForInputContentEqual(page, "#test-input", "test :fi:");
+      } finally {
+        await setSettings(worker, {
+          [KEY_EMOJI_SUGGESTIONS]: false,
           [KEY_CODE_MODE]: false,
         });
         await notifyConfigChange(browser, worker);

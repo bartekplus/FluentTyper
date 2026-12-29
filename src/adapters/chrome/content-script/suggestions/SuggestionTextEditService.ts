@@ -1,4 +1,4 @@
-import { isGutenbergField } from "./GutenbergEnvironment";
+import { isGutenbergContainer, isGutenbergField } from "./GutenbergEnvironment";
 import { createLogger } from "@core/application/logging/Logger";
 import { extractEmojiShortcodeSuffix } from "@core/domain/emojiShortcode";
 import type { GrammarEdit } from "@core/domain/grammar/types";
@@ -11,6 +11,7 @@ import { getDeepActiveElement } from "@core/application/dom-utils";
 import { commonAffixes, isGraphemeBoundary } from "@core/domain/grammar/review/textRanges";
 import { CURSOR_MOVE_COUNT_ATTR, CURSOR_MOVE_EVENT } from "./HostEditorBridgeProtocol";
 import { InjectedHostEditorPageBridge } from "./HostEditorPageBridge";
+import { resolveSelectionRange, setSelectionEndpoints } from "./ShadowSelection";
 import {
   clearAcceptedSuggestionSpaceState,
   resolveLiveBlockScopedEdit,
@@ -816,6 +817,185 @@ export class SuggestionTextEditService {
       sourceRuleId: edit.sourceRuleId,
     };
     return { applied: true, didDispatchInput: applyResult.didDispatchInput };
+  }
+
+  /**
+   * Wraps the currently selected text with `open` and `close` via a native
+   * insertText edit (preserving native undo) and keeps the inner text selected.
+   */
+  public wrapSelectedText(entry: SuggestionEntry, open: string, close: string): boolean {
+    if (
+      hasOtherFocusedEditor(entry.elem) ||
+      !this.canEdit(entry, false) ||
+      TextTargetAdapter.hasCollapsedSelection(entry.elem)
+    ) {
+      return false;
+    }
+
+    const elem = entry.elem;
+    const doc = elem.ownerDocument;
+    if (typeof doc.execCommand !== "function") {
+      return false;
+    }
+
+    if (TextTargetAdapter.isTextValue(elem)) {
+      if (TextTargetAdapter.isCodeMirrorInput(elem)) {
+        return false;
+      }
+      const start = elem.selectionStart;
+      const end = elem.selectionEnd;
+      if (start === null || end === null || end <= start) {
+        return false;
+      }
+      const value = elem.value ?? "";
+      const selected = value.slice(start, end);
+      if (!selected.length) {
+        return false;
+      }
+      const wrapped = `${open}${selected}${close}`;
+      const expected = `${value.slice(0, start)}${wrapped}${value.slice(end)}`;
+      if (elem.maxLength >= 0 && expected.length > elem.maxLength) {
+        return false;
+      }
+      elem.focus({ preventScroll: true });
+      if (
+        getDeepActiveElement(doc) !== elem ||
+        elem.value !== value ||
+        elem.selectionStart !== start ||
+        elem.selectionEnd !== end
+      ) {
+        return false;
+      }
+      try {
+        doc.execCommand("insertText", false, wrapped);
+      } catch {
+        return false;
+      }
+      if (elem.value !== expected) {
+        return false;
+      }
+      entry.pendingExtensionEdit = null;
+      entry.manualAutoFixSuppression = null;
+      if (getDeepActiveElement(doc) === elem) {
+        elem.setSelectionRange(start + open.length, start + open.length + selected.length);
+      }
+      return true;
+    }
+
+    if (
+      !elem.isContentEditable ||
+      elem.matches(HOST_MODEL_EDITOR_SELECTOR) ||
+      isGutenbergField(elem) ||
+      isGutenbergContainer(elem) ||
+      this.hostEditorAdapterResolver.resolve(elem)
+    ) {
+      return false;
+    }
+
+    const range = resolveSelectionRange(elem);
+    if (
+      !range ||
+      range.collapsed ||
+      range.startContainer !== range.endContainer ||
+      range.startContainer.nodeType !== Node.TEXT_NODE ||
+      range.endOffset <= range.startOffset
+    ) {
+      return false;
+    }
+
+    const textNode = range.startContainer as Text;
+    const startOffset = range.startOffset;
+    const endOffset = range.endOffset;
+    const beforeNodeText = textNode.data;
+    const selected = beforeNodeText.slice(startOffset, endOffset);
+    if (!selected.length) {
+      return false;
+    }
+
+    const wrapped = `${open}${selected}${close}`;
+    const expectedNodeText = `${beforeNodeText.slice(0, startOffset)}${wrapped}${beforeNodeText.slice(endOffset)}`;
+    const parent = textNode.parentElement ?? elem;
+    const beforeParentText = parent.textContent ?? "";
+    const textNodeOffsetInParent = this.findTextNodeOffsetInContainer(parent, textNode);
+    if (textNodeOffsetInParent === null) {
+      return false;
+    }
+    const selectionStartInParent = textNodeOffsetInParent + startOffset;
+    const expectedParentText = `${beforeParentText.slice(0, selectionStartInParent)}${wrapped}${beforeParentText.slice(selectionStartInParent + selected.length)}`;
+
+    try {
+      doc.execCommand("insertText", false, wrapped);
+    } catch {
+      return false;
+    }
+
+    if (textNode.isConnected && textNode.data === expectedNodeText) {
+      entry.pendingExtensionEdit = null;
+      entry.manualAutoFixSuppression = null;
+      setSelectionEndpoints(
+        elem,
+        textNode,
+        startOffset + open.length,
+        textNode,
+        startOffset + open.length + selected.length,
+      );
+      return true;
+    }
+
+    if (parent.isConnected && (parent.textContent ?? "") === expectedParentText) {
+      entry.pendingExtensionEdit = null;
+      entry.manualAutoFixSuppression = null;
+      const innerStart = this.resolveTextOffsetInContainer(
+        parent,
+        selectionStartInParent + open.length,
+      );
+      const innerEnd = this.resolveTextOffsetInContainer(
+        parent,
+        selectionStartInParent + open.length + selected.length,
+      );
+      if (innerStart && innerEnd) {
+        setSelectionEndpoints(
+          elem,
+          innerStart.node,
+          innerStart.offset,
+          innerEnd.node,
+          innerEnd.offset,
+        );
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  private findTextNodeOffsetInContainer(container: Node, target: Text): number | null {
+    const walker = container.ownerDocument?.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    if (!walker) return null;
+    let offset = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node === target) return offset;
+      offset += (node as Text).data.length;
+    }
+    return null;
+  }
+
+  private resolveTextOffsetInContainer(
+    container: Node,
+    targetOffset: number,
+  ): { node: Text; offset: number } | null {
+    const walker = container.ownerDocument?.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    if (!walker) return null;
+    let offset = 0;
+    let lastText: Text | null = null;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node as Text;
+      lastText = text;
+      if (targetOffset <= offset + text.data.length) {
+        return { node: text, offset: targetOffset - offset };
+      }
+      offset += text.data.length;
+    }
+    return lastText ? { node: lastText, offset: lastText.data.length } : null;
   }
 
   public handleMissingSpaceAfterAccept(

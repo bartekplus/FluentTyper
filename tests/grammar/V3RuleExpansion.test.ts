@@ -6,7 +6,16 @@ describe("V3 rule expansion", () => {
   test("DoubleSpaceToPeriodRule applies conservatively", () => {
     const rule = liveRule("doubleSpaceToPeriod");
     expect(rule.apply(context("Hello  ", { inputAction: "insert" }))).toEqual(edit(". ", 2));
+    expect(
+      rule.apply({ ...context("Hello  ", { inputAction: "insert" }), afterCursor: "\nNext line" }),
+    ).toEqual(edit(". ", 2));
 
+    expect(
+      rule.apply({ ...context("Hello  ", { inputAction: "insert" }), afterCursor: "world" }),
+    ).toBeNull();
+    expect(
+      rule.apply({ ...context("Hello  ", { inputAction: "insert" }), afterCursor: " world" }),
+    ).toBeNull();
     expect(rule.apply(context("Hello.  ", { inputAction: "insert" }))).toBeNull();
     expect(rule.apply(context("12  ", { inputAction: "insert" }))).toBeNull();
     expect(rule.apply(context("https://example.com  ", { inputAction: "insert" }))).toBeNull();

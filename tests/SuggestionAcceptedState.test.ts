@@ -200,6 +200,18 @@ describe("SuggestionAcceptedState", () => {
       expect(shouldInvalidatePendingExtensionEditOnKeydown(undoChord)).toBe(false);
       expect(shouldInvalidatePendingExtensionEditOnKeydown(arrowLeft)).toBe(true);
       expect(shouldDismissSuggestionsOnKeydown(home)).toBe(true);
+      expect(
+        shouldDismissSuggestionsOnKeydown({ key: "ArrowDown", metaKey: false, ctrlKey: false }),
+      ).toBe(false);
+      expect(
+        shouldDismissSuggestionsOnKeydown(
+          { key: "ArrowDown", metaKey: false, ctrlKey: false },
+          true,
+        ),
+      ).toBe(true);
+      expect(
+        shouldDismissSuggestionsOnKeydown({ key: "ArrowUp", metaKey: false, ctrlKey: false }, true),
+      ).toBe(true);
     });
   });
 });

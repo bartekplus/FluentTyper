@@ -6513,6 +6513,100 @@
           "test": "top-level about:blank pop-out windows scope preferences to their inherited origin"
         }
       ]
+    },
+    {
+      "id": "horizontal_row_navigation_and_hints",
+      "description": "Horizontal row suggestion layout navigates with Left/Right arrows, dismisses on Up/Down, and shows ←→ key hints across standard editors and Google Docs (#541)",
+      "coverage": [
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Horizontal row suggestions navigate with Left/Right arrows, show ←→ footer hints, and dismiss on Up/Down"
+        },
+        {
+          "layer": "integration",
+          "file": "tests/e2e/google-docs.e2e.test.ts",
+          "test": "horizontal row menu navigates with Left/Right arrows and dismisses on Up/Down"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionManager.test.ts",
+          "test": "horizontal row mode navigates with Left/Right, shows ←→ footer hint, and dismisses on Up/Down (#541)"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionMenuHints.test.ts",
+          "test": "shows left/right arrow hints in horizontal row layout (#541)"
+        }
+      ]
+    },
+    {
+      "id": "auto_bracket_word_start_and_selection_wrapping",
+      "description": "Auto-close brackets and quotes skips opening before an existing word and wraps non-collapsed selections with quotes/brackets while preserving native undo (#541)",
+      "coverage": [
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Auto-bracket skips start of existing word and wraps selected text with quotes and brackets"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/grammar/WrapSelection.test.ts",
+          "test": "uses localized smart quotes when smartQuoteNormalization is enabled outside code"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionManager.test.ts",
+          "test": "wraps selected text with quotes and brackets and preserves inner selection (#541)"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionManager.test.ts",
+          "test": "wraps plain single-text-node contenteditable selection without flattening rich HTML (#541)"
+        }
+      ]
+    },
+    {
+      "id": "spacing_existing_space_and_double_space_guards",
+      "description": "Comma, closing bracket, and slash spacing avoid duplicate spaces when whitespace already follows the caret, and double-space-to-period avoids firing mid-text or right after an accepted suggestion space (#541)",
+      "coverage": [
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Comma automatic spacing accounts for existing trailing space and double-space avoids mid-text periods"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/grammar/V1GrammarRules.test.ts",
+          "test": "does not insert a duplicate space after a comma when whitespace already follows (#541)"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionManager.test.ts",
+          "test": "pressing Space right after accepting a suggestion does not trigger doubleSpaceToPeriod (#541)"
+        }
+      ]
+    },
+    {
+      "id": "emoji_closed_shortcode_auto_expansion",
+      "description": "Typing a closed :shortcode: like :joy: expands directly to the matching emoji without popup selection, supports native undo, and stays off in code mode (#541)",
+      "coverage": [
+        {
+          "layer": "e2e-full",
+          "file": "tests/e2e/full.e2e.test.ts",
+          "test": "Closed emoji shortcode like :joy: expands directly without selecting from suggestions"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/background.routing.test.ts",
+          "test": "onMessage resolves closed :shortcode: emoji only when enabled and outside code mode (#541)"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/SuggestionManager.test.ts",
+          "test": "auto-expands closed :shortcode: emoji without popup selection and cancels stale edits (#541)"
+        }
+      ]
     }
   ]
 }

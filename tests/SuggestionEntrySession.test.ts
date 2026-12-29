@@ -71,6 +71,7 @@ function makeSession({
     acceptSuggestion: jest.fn(() => null),
     applyGrammarEdit: jest.fn(() => ({ applied: false, didDispatchInput: false })),
     syncManualAutoFixSuppression: jest.fn(),
+    wrapSelectedText: jest.fn(() => false),
   },
   contentEditableAdapter = new ContentEditableAdapter(),
   getPendingFallback = () => undefined,
@@ -126,6 +127,7 @@ function makeSession({
     acceptSuggestion: ReturnType<typeof jest.fn>;
     applyGrammarEdit: ReturnType<typeof jest.fn>;
     syncManualAutoFixSuppression: ReturnType<typeof jest.fn>;
+    wrapSelectedText?: ReturnType<typeof jest.fn>;
   };
   contentEditableAdapter?: ContentEditableAdapter;
   getPendingFallback?: () => PendingKeyFallback | undefined;
@@ -147,7 +149,10 @@ function makeSession({
     inlineSuggestionEnabled,
     predictionCoordinator,
     grammarCoordinator,
-    textEditService,
+    textEditService: {
+      wrapSelectedText: jest.fn(() => false),
+      ...textEditService,
+    },
     contentEditableAdapter,
     getPendingFallback,
     renderMenu,

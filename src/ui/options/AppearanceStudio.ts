@@ -479,6 +479,7 @@ export class AppearanceStudio {
             digitCount: showShortcutDigits ? suggestions.length : 0,
             // The options page's own language, which follows "Extension UI Language".
             language: i18n.lang,
+            horizontal: setting(KEY_HORIZONTAL_SUGGESTIONS) === true,
           }),
       language: showFooter && languageName ? suggestionLanguageLabel(languageName) : null,
     });

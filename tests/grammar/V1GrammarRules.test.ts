@@ -185,6 +185,16 @@ describe("V1 grammar rules", () => {
       expect(arabic).not.toContain(",");
     });
 
+    test("does not insert a duplicate space after a comma when whitespace already follows (#541)", () => {
+      const rule = liveRule("commaPeriodSpacing", { insertSpaceAfterAutocomplete: true });
+
+      expect(rule.apply({ ...context("Hello,"), afterCursor: " world" })).toBeNull();
+      expect(rule.apply({ ...context("Hello,"), afterCursor: "\u00A0world" })).toBeNull();
+      expect(rule.apply({ ...context("Hello,"), afterCursor: "\tworld" })).toBeNull();
+      expect(rule.apply({ ...context("Hello ,"), afterCursor: " world" })).toEqual(edit(",", 2));
+      expect(rule.apply({ ...context("Hello,"), afterCursor: "world" })).toEqual(edit(", ", 1));
+    });
+
     test("closes a quote tight after a comma", () => {
       const rule = liveRule("commaPeriodSpacing", { insertSpaceAfterAutocomplete: true });
       expect(rule.apply(context('"Hi, "'))).toEqual(edit('"', 2));
@@ -223,6 +233,11 @@ describe("V1 grammar rules", () => {
 
       expect(rule.apply(context("Hello (world)"))).toEqual(edit(") ", 1));
 
+      expect(rule.apply({ ...context("Hello (world)"), afterCursor: " next" })).toBeNull();
+      expect(rule.apply({ ...context("Hello (world )"), afterCursor: " next" })).toEqual(
+        edit(")", 2),
+      );
+
       expect(rule.apply(context("foo(bar())"))).toBeNull();
     });
 
@@ -240,6 +255,7 @@ describe("V1 grammar rules", () => {
       expect(rule.apply(context("https: /"))).toEqual(edit("/", 2));
 
       expect(rule.apply(context("x /"))).toEqual(edit("/ ", 1));
+      expect(rule.apply({ ...context("x /"), afterCursor: " y" })).toBeNull();
 
       expect(rule.apply(context("src/"))).toBeNull();
       expect(rule.apply(context("</"))).toBeNull();

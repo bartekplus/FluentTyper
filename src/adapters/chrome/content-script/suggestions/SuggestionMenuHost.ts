@@ -37,6 +37,11 @@ export const SUGGESTION_MENU_PLACEMENT_LINE_ATTR = "data-ft-placement-line";
 /** "horizontal" lays the suggestions out in a single row. */
 export const SUGGESTION_MENU_LAYOUT_ATTR = "data-ft-layout";
 
+/** True when the menu renders suggestions side by side in a single row. */
+export function isSuggestionMenuHorizontal(menu: HTMLElement | null): boolean {
+  return menu?.getAttribute(SUGGESTION_MENU_LAYOUT_ATTR) === "horizontal";
+}
+
 /**
  * A vertical menu above the caret is drawn bottom-up, so the first suggestion
  * stays next to the caret; arrow keys then move the other way.
@@ -44,6 +49,6 @@ export const SUGGESTION_MENU_LAYOUT_ATTR = "data-ft-layout";
 export function isSuggestionMenuReversed(menu: HTMLElement | null): boolean {
   return (
     menu?.getAttribute(SUGGESTION_MENU_PLACEMENT_ATTR) === "above" &&
-    menu.getAttribute(SUGGESTION_MENU_LAYOUT_ATTR) !== "horizontal"
+    !isSuggestionMenuHorizontal(menu)
   );
 }

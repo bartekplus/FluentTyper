@@ -1,5 +1,6 @@
 import { RTL_LETTER_REGEX, SUPPORTED_LANGUAGES } from "@core/domain/lang";
 import {
+  isSuggestionMenuHorizontal,
   isSuggestionMenuHostVisible,
   isSuggestionMenuReversed,
 } from "../suggestions/SuggestionMenuHost";
@@ -205,6 +206,20 @@ export class GoogleDocsView {
     panel.setAttribute("dir", "auto");
     this.announce(suggestions, index);
     return visible;
+  }
+  /** True while the open popup menu is rendered in a single horizontal row. */
+  isHorizontal(): boolean {
+    return (
+      isSuggestionMenuHostVisible(this.elements.menu) &&
+      isSuggestionMenuHorizontal(this.elements.menu)
+    );
+  }
+  /** True when the open horizontal menu flows right-to-left. */
+  isRtl(): boolean {
+    return (
+      this.elements.menu.ownerDocument?.defaultView?.getComputedStyle(this.elements.menu)
+        .direction === "rtl"
+    );
   }
   /**
    * The open menu lists suggestions bottom-up (opened above the caret). A hidden

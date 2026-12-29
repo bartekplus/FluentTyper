@@ -68,6 +68,8 @@ export interface SuggestionManagerOptions {
   inline_suggestion: boolean;
   preferNativeAutocomplete: boolean;
   emojiSuggestions?: boolean;
+  /** Resolves a closed ":shortcode:" (e.g. ":joy:") to its emoji via the background worker. */
+  resolveEmojiShortcode?: (query: string) => Promise<string | null>;
   enabledGrammarRules: string[];
   /** Review checks offered as proposals while typing; none (or absent) turns proposals off. */
   grammarProposalRules?: string[];
@@ -210,7 +212,7 @@ export interface SuggestionEntrySessionOptions {
   >;
   textEditService: Pick<
     SuggestionTextEditService,
-    "applyGrammarEdit" | "syncManualAutoFixSuppression" | "acceptSuggestion"
+    "applyGrammarEdit" | "syncManualAutoFixSuppression" | "acceptSuggestion" | "wrapSelectedText"
   >;
   contentEditableAdapter: Pick<
     ContentEditableAdapter,
@@ -248,4 +250,7 @@ export interface SuggestionEntrySessionOptions {
   recordPersonalizationReverted?: (eventId: string) => void;
   getLang: () => string;
   insertSpaceAfterAutocomplete: boolean;
+  enabledGrammarRules?: readonly string[];
+  emojiSuggestions?: boolean;
+  resolveEmojiShortcode?: (query: string) => Promise<string | null>;
 }

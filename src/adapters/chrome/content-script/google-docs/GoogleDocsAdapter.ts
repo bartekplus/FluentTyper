@@ -1,4 +1,5 @@
 import { acceptKeyLabels } from "@core/domain/suggestionPopup/keyHints";
+import { extractClosedEmojiShortcode } from "@core/domain/emojiShortcode";
 import type { GrammarEventType } from "@core/domain/grammar/types";
 import type { PredictionInputAction } from "@core/domain/messageTypes";
 import { extractPreviousWordFromBeforeCursor } from "@core/domain/personalization/PersonalizationPolicy";
@@ -532,7 +533,21 @@ export class GoogleDocsAdapter {
     if (this.grammarSuppressed && !sameSnapshot(this.grammarSuppressed, snapshot))
       this.grammarSuppressed = null;
     const context = snapshotContext(snapshot);
+    const closedEmoji =
+      changed &&
+      (action ?? this.pendingAction) === "insert" &&
+      !this.pendingTriggers.has("paste") &&
+      !this.grammarSuppressed &&
+      snapshot.anchor === snapshot.focus &&
+      this.options.emojiSuggestions &&
+      this.options.resolveEmojiShortcode
+        ? extractClosedEmojiShortcode(context.beforeCursor)
+        : null;
     if (this.runGrammar(snapshot)) return;
+    if (closedEmoji && this.options.resolveEmojiShortcode) {
+      void this.resolveClosedEmojiShortcode(snapshot, closedEmoji.token, closedEmoji.query);
+      return;
+    }
     // A trigger on an unchanged document (the idle one, 240ms after every burst) is
     // grammar's business only. Its suggestions are already requested or on screen, and
     // asking again renders them again, which replays the pop-in: the popup blinks.
@@ -554,6 +569,38 @@ export class GoogleDocsAdapter {
       afterCursorOverride: context.afterCursor,
       clearSuggestions: () => this.clearVisual(),
     });
+  }
+
+  private async resolveClosedEmojiShortcode(
+    snapshot: DocsSnapshot,
+    token: string,
+    query: string,
+  ): Promise<void> {
+    const resolve = this.options.resolveEmojiShortcode;
+    if (!resolve) return;
+    let emoji: string | null;
+    try {
+      emoji = await resolve(query);
+    } catch {
+      return;
+    }
+    if (
+      !emoji ||
+      this.disposed ||
+      this.applying ||
+      this.composing ||
+      !this.snapshot ||
+      !sameSnapshot(this.snapshot, snapshot)
+    ) {
+      return;
+    }
+    const edit = planGrammar(this.snapshot, {
+      replacement: emoji,
+      deleteBackwards: token.length,
+      deleteForwards: 0,
+    });
+    if (!edit) return;
+    void this.apply(edit, null);
   }
 
   /** Judges the snapshot and dispatches any correction. True when one is on its way. */
@@ -765,7 +812,15 @@ export class GoogleDocsAdapter {
       this.dismiss();
       return true;
     }
-    if (key === "ArrowDown" || key === "ArrowUp") {
+    const horizontal = this.view.isHorizontal();
+    if (horizontal && (key === "ArrowLeft" || key === "ArrowRight")) {
+      const step = (key === "ArrowRight") !== this.view.isRtl() ? 1 : -1;
+      this.selectedIndex =
+        (this.selectedIndex + step + this.suggestions.length) % this.suggestions.length;
+      if (!this.view.highlight(this.suggestions, this.selectedIndex)) this.render();
+      return true;
+    }
+    if (!horizontal && (key === "ArrowDown" || key === "ArrowUp")) {
       const step = (key === "ArrowDown") !== this.view.isReversed() ? 1 : -1;
       this.selectedIndex =
         (this.selectedIndex + step + this.suggestions.length) % this.suggestions.length;
@@ -906,7 +961,10 @@ export class GoogleDocsAdapter {
       this.input?.frame.removeAttribute(KEY_STATE_ATTR);
       return;
     }
-    const keys = ["Escape", "ArrowUp", "ArrowDown", ...this.acceptKeys()];
+    const navKeys = this.view.isHorizontal()
+      ? ["ArrowLeft", "ArrowRight"]
+      : ["ArrowUp", "ArrowDown"];
+    const keys = ["Escape", ...navKeys, ...this.acceptKeys()];
     if (this.options.selectByDigit)
       keys.push(...this.suggestions.map((_, index) => (index === 9 ? "0" : String(index + 1))));
     if (this.visible)

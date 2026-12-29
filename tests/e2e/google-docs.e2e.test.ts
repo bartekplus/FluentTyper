@@ -1167,6 +1167,25 @@ describe("Google Docs cross-world fixture (not live Docs)", () => {
     expect(panel.notes).toMatch(/Only the text around the cursor was reviewed; \d+ characters/);
     await evaluate("review.dispose()");
   });
+  test("horizontal row menu navigates with Left/Right arrows and dismisses on Up/Down", async () => {
+    await seed("hel", ["hello", "help", "helmet"], { horizontalSuggestions: true });
+    const keyState = await page.$eval("iframe", (frame) =>
+      frame.getAttribute("data-ft-docs-key-state"),
+    );
+    expect(keyState).toContain("ArrowLeft");
+    expect(keyState).toContain("ArrowRight");
+    expect(keyState).not.toContain("ArrowUp");
+
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Tab");
+    await expectText("help");
+
+    await seed("hel", ["hello", "help"], { horizontalSuggestions: true });
+    await page.keyboard.press("ArrowDown");
+    await waitUntil("horizontal menu dismissed on ArrowDown", () =>
+      evaluate<boolean>("!document.querySelector('iframe').hasAttribute('data-ft-docs-key-state')"),
+    );
+  });
   test("disposing removes UI and keyboard interception", async () => {
     await seed("hel", ["hello"]);
     await evaluate("docs.dispose()");
