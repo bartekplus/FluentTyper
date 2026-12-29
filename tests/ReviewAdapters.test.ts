@@ -1059,19 +1059,23 @@ describe("in-field review button", () => {
     const field = sized(textarea("We saw teh cat."));
     const other = sized(textarea("Another box."), { left: 100, top: 300, width: 300, height: 120 });
     const { instance, review } = launcher();
-    focusIn(field);
-    expect(shown()).toBe(true);
-    // Bottom inline-end corner, inside the field: 100 + 300 - 6 - 24, 50 + 120 - 6 - 24.
-    expect(launcherButton()!.style.left).toBe("370px");
-    expect(launcherButton()!.style.top).toBe("140px");
-    expect(launcherButton()!.getAttribute("aria-label")).toBe("Review this text (FluentTyper)");
-    // The page's markup and layout are untouched: the button lives in its own host.
-    expect(field.style.paddingRight).toBe("");
+    try {
+      focusIn(field);
+      expect(shown()).toBe(true);
+      // Bottom inline-end corner, inside the field: 100 + 300 - 6 - 24, 50 + 120 - 6 - 24.
+      expect(launcherButton()!.style.left).toBe("370px");
+      expect(launcherButton()!.style.top).toBe("140px");
+      expect(launcherButton()!.getAttribute("aria-label")).toBe("Review this text (FluentTyper)");
+      // The page's markup and layout are untouched: the button lives in its own host.
+      expect(field.style.paddingRight).toBe("");
 
-    launcherButton()!.click();
-    expect(review).toHaveBeenCalledWith(field);
-    expect(review).not.toHaveBeenCalledWith(other);
-    instance.dispose();
+      launcherButton()!.click();
+      expect(review).toHaveBeenCalledTimes(1);
+      expect(review.mock.calls[0]?.[0]).toBe(field);
+      expect(review.mock.calls[0]?.[0]).not.toBe(other);
+    } finally {
+      instance.dispose();
+    }
     expect(document.querySelector("[data-fluenttyper-review-launcher]")).toBeNull();
   });
 

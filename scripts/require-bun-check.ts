@@ -1,7 +1,6 @@
-// `bun run typecheck` calls Bun's built-in type checker as `bun --check`.
-// Bun before 1.4.3 has no type checker: `bun --check` prints its help and exits 0,
-// so an old Bun would pass the type check without checking anything. Fail instead.
-const MIN_VERSION = "1.4.3";
+// `bun run typecheck` and `bun run lint` use Bun 1.5's built-in `bun check` and `bun lint`.
+// Bun before 1.5.0 lacks `bun check --no-script` / `bun lint --no-script`, so fail fast with a clear message.
+const MIN_VERSION = "1.5.0";
 
 if (!Bun.semver.satisfies(Bun.version, `>=${MIN_VERSION}`)) {
   console.error(

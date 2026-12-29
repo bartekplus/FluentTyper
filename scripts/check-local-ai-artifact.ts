@@ -17,12 +17,12 @@ export const LOCAL_AI_ORT_DIR = "local-ai/ort";
  * that Transformers.js imports), pinned by SHA-256. Its JavaScript glue is part of
  * ORT's bundle build, which is bundled into background.js (a service worker cannot
  * import() a separate .mjs).
- * onnxruntime-web 1.31.0-dev.20260914-8d85527a0 (pinned by @huggingface/transformers 4.3.0).
+ * onnxruntime-web 1.31.1 (pinned by @huggingface/transformers 4.4.0).
  */
 export const LOCAL_AI_ORT_FILES: Record<string, { bytes: number; sha256: string }> = {
   "ort-wasm-simd-threaded.asyncify.wasm": {
-    bytes: 26_861_777,
-    sha256: "49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082",
+    bytes: 28_747_738,
+    sha256: "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec",
   },
 };
 /** String literals of ONNX Runtime / Transformers.js (survive minification): only in a Local AI background.js. */
@@ -57,6 +57,7 @@ const ENGINE_BUNDLE = "background.js";
 const INERT_URL_ORIGINS: Record<string, string> = {
   "https://github.com": "dependency error/help links",
   "https://gist.github.com": "Transformers.js help link",
+  "https://hf.co": "Transformers.js Hub origin check (never contacted; CSP blocks it)",
   "https://developer.mozilla.org": "dependency help link",
   "https://web.dev": "ONNX Runtime cross-origin-isolation help link",
   "https://fluenttyper.invalid": "synthetic CacheStorage key (RFC 2606 .invalid, never resolves)",

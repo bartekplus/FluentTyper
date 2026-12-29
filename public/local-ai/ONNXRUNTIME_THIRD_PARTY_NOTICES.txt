@@ -5,10 +5,9 @@ verbatim, for the components compiled into the WebAssembly files FluentTyper
 ships (local-ai/ort/ort-wasm-simd-threaded.asyncify.wasm and .mjs) or bundled
 from onnxruntime-web's JavaScript into local-ai/worker.js.
 The full file, covering every ONNX Runtime build, is at:
-https://github.com/microsoft/onnxruntime/blob/8d85527a010e294a26b274749f74294b2a32cec5/ThirdPartyNotices.txt
+https://github.com/microsoft/onnxruntime/blob/6af1a932e2286d5c58166085d24c68783033edee/ThirdPartyNotices.txt
 
-How the list was derived (ONNX Runtime commit 8d85527a010e294a26b274749f74294b2a32cec5, the commit in
-node_modules/onnxruntime-web/__commit.txt):
+How the list was derived (ONNX Runtime v1.31.1, commit 6af1a932e2286d5c58166085d24c68783033edee):
 - The asyncify files come from the "wasm_inferencing_webgpu" build in
   tools/ci_build/github/azure-pipelines/templates/linux-wasm-ci.yml:
   --build_wasm --enable_wasm_simd --enable_wasm_threads --use_webgpu
