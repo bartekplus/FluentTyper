@@ -6487,6 +6487,32 @@
           "test": "replaces an emoji shortcode including its leading colon and underscore suffix (#536)"
         }
       ]
+    },
+    {
+      "id": "popout_inherited_origin_domain",
+      "description": "Inherited-origin about:blank and blob pop-out windows resolve their opener site domain for allowlist/blocklist, site profiles, host broadcasts, and saved field preferences",
+      "coverage": [
+        {
+          "layer": "e2e-smoke",
+          "file": "tests/e2e/smoke.e2e.test.ts",
+          "test": "domain whitelist enables predictions in an about:blank pop-out window"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/frameHostname.test.ts",
+          "test": "about:blank pop-out windows inherit their opener hostname and origin"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/background.routing.test.ts",
+          "test": "onMessage resolves inherited origin domain for about:blank and blob pop-out windows"
+        },
+        {
+          "layer": "unit",
+          "file": "tests/FieldPreferences.test.ts",
+          "test": "top-level about:blank pop-out windows scope preferences to their inherited origin"
+        }
+      ]
     }
   ]
 }

@@ -44,6 +44,7 @@ import type {
   UpdateLangConfigMessage,
 } from "@core/domain/messageTypes";
 import { hasStringProperty, isFiniteNumber, isObjectRecord } from "@core/domain/guards";
+import { webOrigin } from "@core/domain/fieldPreferences";
 import { getDomain } from "@core/application/domain-utils";
 import {
   ConfigError,
@@ -141,6 +142,31 @@ async function rethrowAs<T>(work: () => Promise<T>, wrap: (cause: unknown) => Er
 interface SenderRoutingContext {
   tabId: number;
   frameId: number;
+}
+
+function blobUrlOrigin(value: string | undefined): string | null {
+  if (!value?.startsWith("blob:")) return null;
+  try {
+    return webOrigin(new URL(value).origin);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the site domain for tab-scoped policies (allowlist/blocklist and site profiles).
+ * Prefers the top-level tab URL; for inherited `about:blank` or `blob:` pop-out windows
+ * whose tab URL has no host, falls back to the sender's inherited web origin.
+ */
+function resolveSenderDomain(sender: chrome.runtime.MessageSender): string {
+  const tabUrl = sender.tab?.url || "";
+  const tabDomain = getDomain(tabUrl);
+  if (tabDomain) {
+    return tabDomain;
+  }
+  const inheritedOrigin =
+    webOrigin(sender.origin) ?? blobUrlOrigin(tabUrl) ?? blobUrlOrigin(sender.url);
+  return inheritedOrigin ? getDomain(inheritedOrigin) || "" : "";
 }
 
 function requireSenderRoutingContext(
@@ -385,7 +411,7 @@ export class MessageRouter {
   ): Promise<void> {
     const { request, sender, sendResponse, worker } = payload;
     const { tabId, frameId } = requireSenderRoutingContext(sender, "prediction request");
-    const domainURL = getDomain(sender.tab?.url || "");
+    const domainURL = resolveSenderDomain(sender);
     await worker.ensureRuntimeConfigReady();
 
     const domainSettings = await rethrowAs(
@@ -530,7 +556,7 @@ export class MessageRouter {
     payload: CommandPayload<typeof CMD_CONTENT_SCRIPT_GET_CONFIG>,
   ): Promise<void> {
     const { sender, sendResponse, worker } = payload;
-    const domain = getDomain(sender.tab?.url || "") || "";
+    const domain = resolveSenderDomain(sender);
 
     const message = await rethrowAs(
       () => worker.getBackgroundPageSetConfigMsg(domain),
