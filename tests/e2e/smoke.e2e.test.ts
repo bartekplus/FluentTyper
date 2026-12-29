@@ -642,6 +642,51 @@ describeE2E(`E2E Smoke [${BROWSER_TYPE}]`, () => {
   );
 
   test(
+    "domain whitelist enables predictions in an about:blank pop-out window",
+    async () => {
+      await setSetting(worker, KEY_DOMAIN_LIST_MODE, "whiteList");
+      await setSetting(worker, "domainBlackList", [TEST_HOST]);
+      await notifyConfigChange(browser, worker);
+
+      page = await prepareReusableTestPage(browser, page);
+
+      const popupPromise = new Promise<Page | null>((resolve) => {
+        page!.once("popup", (popup) => resolve(popup));
+      });
+      await page.evaluate(() => {
+        const popup = window.open("about:blank", "_blank", "width=600,height=400");
+        if (!popup) throw new Error("Pop-out window was blocked");
+        const editor = popup.document.createElement("div");
+        editor.id = "popout-editor";
+        editor.contentEditable = "true";
+        popup.document.body.append(editor);
+      });
+      const popupPage = await popupPromise;
+      expect(popupPage).not.toBeNull();
+      try {
+        await waitUntil(
+          "pop-out editor attached under allowlist",
+          () =>
+            popupPage!.$eval(
+              "#popout-editor",
+              (el) => el.getAttribute("data-suggestion") === "true",
+            ),
+          { timeoutMs: suiteTimeout(5000, 10000) },
+        );
+        await popupPage!.focus("#popout-editor");
+        await popupPage!.keyboard.type("h");
+        const [firstSuggestion] = await waitForVisibleSuggestionTexts(popupPage!);
+        expect(firstSuggestion?.toLowerCase()).toMatch(/^h\S*[ \xa0]$/);
+      } finally {
+        if (popupPage && !popupPage.isClosed()) {
+          await popupPage.close();
+        }
+      }
+    },
+    suiteTimeout(10000, 20000),
+  );
+
+  test(
     "prediction popup accepts suggestion with TAB in #test-input",
     async () => {
       page = await prepareReusableTestPage(browser, page);

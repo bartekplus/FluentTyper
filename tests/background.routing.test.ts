@@ -31,6 +31,7 @@ import {
   KEY_DEBUG_PRESAGE_PREDICTOR_ENABLED,
 } from "../src/core/domain/constants";
 import { REVIEW_SPELLING_BUDGET_MS } from "../src/adapters/chrome/background/PresageEngine";
+import { urlHostname } from "../src/core/domain/siteProfiles";
 import type { LanguageDetector } from "../src/adapters/chrome/background/LanguageDetector";
 
 type SessionStatus = Awaited<ReturnType<LanguageDetector["getRecentSessionStatusForScope"]>>;
@@ -1352,6 +1353,114 @@ describe("background routing and lifecycle", () => {
         context: expect.objectContaining({
           lang: "fr_FR",
           enabled: false,
+        }),
+      }),
+    );
+  });
+
+  test("onMessage resolves inherited origin domain for about:blank and blob pop-out windows", async () => {
+    const harness = await loadBackgroundHarness({
+      [KEY_SITE_PROFILES]: {
+        "outlook.office.com": {
+          language: "fr_FR",
+          inline_suggestion: true,
+        },
+      },
+    });
+    harness.getDomain.mockImplementation((url: string) => urlHostname(url) ?? "");
+    harness.isEnabledForDomain.mockImplementation(
+      async (_settings: unknown, domain: string) => domain === "outlook.office.com",
+    );
+
+    const aboutBlankResponse = jest.fn();
+    harness.onMessage(
+      { command: CMD_CONTENT_SCRIPT_GET_CONFIG, context: {} },
+      {
+        tab: { id: 2, url: "about:blank" } as chrome.tabs.Tab,
+        origin: "https://outlook.office.com",
+        frameId: 0,
+      },
+      aboutBlankResponse,
+    );
+    await flushPromises();
+    expect(aboutBlankResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: expect.objectContaining({
+          enabled: true,
+          lang: "fr_FR",
+          inline_suggestion: true,
+        }),
+      }),
+    );
+
+    const blobResponse = jest.fn();
+    harness.onMessage(
+      { command: CMD_CONTENT_SCRIPT_GET_CONFIG, context: {} },
+      {
+        tab: { id: 3, url: "blob:https://outlook.office.com/1234-5678" } as chrome.tabs.Tab,
+        frameId: 0,
+      },
+      blobResponse,
+    );
+    await flushPromises();
+    expect(blobResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: expect.objectContaining({
+          enabled: true,
+          lang: "fr_FR",
+        }),
+      }),
+    );
+
+    // Predictions from an about:blank pop-out also apply the inherited site profile.
+    await predict(
+      harness,
+      { text: "bon", nextChar: "", lang: "en_US", suggestionId: 1, requestId: 1 },
+      {
+        tab: { id: 2, url: "about:blank" } as chrome.tabs.Tab,
+        origin: "https://outlook.office.com",
+        frameId: 0,
+      },
+    );
+    expect(harness.predictionRun.mock.calls.at(-1)?.[2]).toBe("fr_FR");
+
+    // Opaque about:blank windows do not inherit a domain; normal pages still prefer tab URL.
+    const opaqueResponse = jest.fn();
+    harness.onMessage(
+      { command: CMD_CONTENT_SCRIPT_GET_CONFIG, context: {} },
+      {
+        tab: { id: 4, url: "about:blank" } as chrome.tabs.Tab,
+        origin: "null",
+        frameId: 0,
+      },
+      opaqueResponse,
+    );
+    await flushPromises();
+    expect(opaqueResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: expect.objectContaining({
+          enabled: false,
+          lang: "en_US",
+        }),
+      }),
+    );
+
+    const crossOriginFrameResponse = jest.fn();
+    harness.onMessage(
+      { command: CMD_CONTENT_SCRIPT_GET_CONFIG, context: {} },
+      {
+        tab: { id: 5, url: "https://other.example/page" } as chrome.tabs.Tab,
+        origin: "https://outlook.office.com",
+        frameId: 1,
+      },
+      crossOriginFrameResponse,
+    );
+    await flushPromises();
+    expect(crossOriginFrameResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: expect.objectContaining({
+          enabled: false,
+          lang: "en_US",
         }),
       }),
     );

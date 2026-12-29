@@ -167,6 +167,38 @@ describe("background field preferences", () => {
     expect((await call({ action: "clear", topOrigin: record.topOrigin }, options)).ok).toBe(true);
     expect(stored()).toEqual([]);
   });
+  test("top-level about:blank pop-out windows scope preferences to their inherited origin", async () => {
+    const { call, stored } = setup();
+    const popoutSender = {
+      tab: { id: 7, url: "about:blank" },
+      origin: "https://outlook.office.com",
+      url: "about:blank",
+      frameId: 0,
+    } as chrome.runtime.MessageSender;
+
+    const expected: FieldPreference[] = [
+      {
+        version: 1,
+        enabled: true,
+        topOrigin: "https://outlook.office.com",
+        frameOrigin: "https://outlook.office.com",
+        signature,
+        label: "Compose",
+      },
+    ];
+    expect((await call({ action: "enable", signature, label: "Compose" }, popoutSender)).ok).toBe(
+      true,
+    );
+    expect(stored()).toEqual(expected);
+    expect(await call({ action: "list" }, popoutSender)).toEqual({
+      ok: true,
+      records: expected,
+    });
+    // Subframes inside an about:blank tab or opaque pop-outs are still refused.
+    expect((await call({ action: "list" }, { ...popoutSender, frameId: 2 })).ok).toBe(false);
+    expect((await call({ action: "list" }, { ...popoutSender, origin: "null" })).ok).toBe(false);
+  });
+
   test("opaque senders, malformed requests, storage limits and errors fail safely", async () => {
     const { call } = setup(
       Array.from({ length: 100 }, (_, i) => ({

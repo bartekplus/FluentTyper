@@ -24,8 +24,9 @@ export class FieldPreferenceService {
     return this.queue(async (): Promise<FieldPreferenceResponse> => {
       if (!isObjectRecord(raw)) return { ok: false, error: "Invalid field preference." };
       const extensionPage = isExtensionPageSender(sender);
-      const topOrigin = webOrigin(sender.tab?.url);
       const frameOrigin = webOrigin(sender.origin ?? sender.url);
+      const topOrigin =
+        webOrigin(sender.tab?.url) ?? ((sender.frameId ?? 0) === 0 ? frameOrigin : null);
       if (!extensionPage && (!topOrigin || !frameOrigin || typeof sender.tab?.id !== "number"))
         return { ok: false, error: "This page cannot save field preferences." };
       if (raw.action === "hash") {
